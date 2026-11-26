@@ -1,0 +1,40 @@
+name: Bug report
+description: Something doesn't work as documented.
+labels: ["bug"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Thanks for reporting! **Never paste passwords, session tokens or URLs that contain credentials.** Diagnostics downloaded from Home Assistant are already redacted.
+  - type: input
+    id: versions
+    attributes:
+      label: Versions
+      description: Integration version, Home Assistant version and install type, RecipeSage version (self-host config + app)
+      placeholder: "recipesage 0.1.0, Home Assistant 2026.11.1 Container, RecipeSage selfhost 2026-10-29 / v4.1.0"
+    validations:
+      required: true
+  - type: textarea
+    id: what
+    attributes:
+      label: What happened, and what did you expect?
+    validations:
+      required: true
+  - type: textarea
+    id: steps
+    attributes:
+      label: Steps to reproduce
+      placeholder: |
+        1. …
+        2. …
+  - type: textarea
+    id: diagnostics
+    attributes:
+      label: Diagnostics
+      description: Settings → Devices & services → RecipeSage → ⋮ → Download diagnostics. Attach the file or paste it.
+  - type: textarea
+    id: logs
+    attributes:
+      label: Logs
+      description: Relevant lines from Settings → System → Logs (enable debug logging for `custom_components.recipesage` if you can).
+      render: text

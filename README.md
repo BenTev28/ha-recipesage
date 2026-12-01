@@ -1,8 +1,8 @@
 # RecipeSage for Home Assistant
 
-A Home Assistant integration for your self-hosted [RecipeSage](https://github.com/julianpoy/RecipeSage-selfhost) recipe manager.
+A Home Assistant integration for the [RecipeSage](https://github.com/julianpoy/RecipeSage) recipe manager, self-hosted or hosted.
 
-> **Early development.** There's nothing to install yet. Features are being planned.
+> **Early development.** There's nothing to install yet. The design is done and features are being built in phases.
 
 This is an unofficial, community project. It isn't affiliated with or endorsed by RecipeSage.
 
@@ -10,7 +10,9 @@ This is an unofficial, community project. It isn't affiliated with or endorsed b
 
 | | |
 |---|---|
+| [Requirements](docs/REQUIREMENTS.md) | What the integration will do |
 | [Architecture](docs/ARCHITECTURE.md) | How the integration is put together |
+| [Decisions](docs/decisions/) | Design decisions and why they were made |
 | [Contributing](CONTRIBUTING.md) · [Security](SECURITY.md) · [Code of conduct](CODE_OF_CONDUCT.md) | |
 
 ## Support

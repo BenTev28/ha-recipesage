@@ -2,7 +2,7 @@
 
 Thanks for helping! This project is small and maintained in spare time, so please open an issue to discuss bigger changes before you start.
 
-Read [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) before changing anything structural. Recorded decisions are in [docs/decisions/](docs/decisions/).
+Read [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) before changing anything structural. Recorded decisions are in [docs/decisions/](docs/decisions/), and the feature requirements in [docs/REQUIREMENTS.md](docs/REQUIREMENTS.md). Don't add features the requirements don't cover without discussing them in an issue first.
 
 ## Branches and pull requests
 
@@ -23,9 +23,17 @@ You need Docker. The test script runs everything in a Python 3.14 container:
 docker run --rm -v "$PWD:/github/workspace" ghcr.io/home-assistant/hassfest
 ```
 
+The Lovelace card (once `frontend/` exists) needs Node:
+
+```bash
+cd frontend && npm ci && npm run build && npm test
+```
+
+Commit the rebuilt `custom_components/recipesage/www/recipesage-card.js` with any card change; CI checks that it matches the source.
+
 To try it in Home Assistant, copy `custom_components/recipesage` into your config's `custom_components/` folder and restart.
 
-Test against your own self-hosted RecipeSage (see [RecipeSage-selfhost](https://github.com/julianpoy/RecipeSage-selfhost)). Don't commit its address, account details or recipe content.
+Test against your own RecipeSage: a self-hosted instance (see [RecipeSage-selfhost](https://github.com/julianpoy/RecipeSage-selfhost)) or a hosted account. Don't commit its address, account details or recipe content.
 
 ## Labels
 

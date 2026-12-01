@@ -1,14 +1,14 @@
 # RecipeSage for Home Assistant: working rules
 
-A Home Assistant custom integration (`custom_components/recipesage`) for a self-hosted [RecipeSage](https://github.com/julianpoy/RecipeSage-selfhost) instance. Read `docs/ARCHITECTURE.md` before changing anything structural.
+A Home Assistant custom integration (`custom_components/recipesage`) for a [RecipeSage](https://github.com/julianpoy/RecipeSage) instance, self-hosted or hosted. Read `docs/ARCHITECTURE.md` before changing anything structural.
 
-Status: scaffold only. Feature requirements are still being written. Don't add features that aren't in the requirements.
+Status: design done, implementation not started. Requirements are in `docs/REQUIREMENTS.md`, the design and build phases in `docs/ARCHITECTURE.md` and `docs/decisions/`. Don't add features that aren't in the requirements.
 
 ## Standing requirements
 
-1. **Talk to RecipeSage only through its public API** (`<base>/api`, OpenAPI at `<base>/api/openapi.json`). Never read or write its database directly.
+1. **Talk to RecipeSage only through its public API:** the `/compat/v2` routes described in `<api base>/openapi.json` (the API base is `<host>/api` when self-hosted), plus its realtime websocket. Never call `/trpc`, and never read or write RecipeSage's database.
 2. **Data integrity:** edit only what changed and leave everything else intact (recipes, labels, images, shopping-list items the integration didn't create). Detect conflicts, or document the last-write-wins window.
-3. **Security:** never log or expose passwords, session tokens or credential-bearing URLs (nothing at INFO or above; redact diagnostics). Never ask the user to paste secrets into chat.
+3. **Security:** never store passwords; never log or expose session tokens or credential-bearing URLs such as the websocket URL (nothing at any log level; redact diagnostics). All writes go through the write gateway, which checks permissions and journals the change. Never ask the user to paste secrets into chat.
 4. **Generic by default:** no personal hostnames, usernames, list names or recipe names in code, defaults or tests. This is meant for any HA user with a RecipeSage instance.
 5. **Not affiliated with RecipeSage.** Don't use RecipeSage's logo or other branding assets (they aren't licensed for reuse). The name may be used to say what the integration connects to.
 
@@ -26,3 +26,4 @@ Status: scaffold only. Feature requirements are still being written. Don't add f
 - `./scripts_test.sh [pytest args]`: ruff + tests in a Python 3.14 container.
 - `docker run --rm -v "$PWD:/github/workspace" ghcr.io/home-assistant/hassfest`: HA manifest/translation validation.
 - `strings.json` and `translations/en.json` must stay identical (a test checks this).
+- Card (once `frontend/` exists): `cd frontend && npm ci && npm run build && npm test`. Commit the rebuilt `custom_components/recipesage/www/recipesage-card.js` with any card change.

@@ -11,3 +11,6 @@ htmlcov/
 .env.*
 *.secret
 secrets.yaml
+
+# card build
+frontend/node_modules/

@@ -1,6 +1,6 @@
 # Architecture
 
-This is the design for the features in [REQUIREMENTS.md](REQUIREMENTS.md). Nothing below is built yet, so treat it as the target. Each part lands in the phase noted next to it. Decisions with lasting consequences are recorded in [decisions/](decisions/).
+This is the design for the features in [REQUIREMENTS.md](REQUIREMENTS.md). Phase 1 is built: the API client, config flow, session coordinator, diagnostics and the card shell. Everything else is still the target, and each part lands in the phase noted next to it. Decisions with lasting consequences are recorded in [decisions/](decisions/).
 
 ## Ground rules
 

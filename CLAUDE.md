@@ -2,7 +2,7 @@
 
 A Home Assistant custom integration (`custom_components/recipesage`) for a [RecipeSage](https://github.com/julianpoy/RecipeSage) instance, self-hosted or hosted. Read `docs/ARCHITECTURE.md` before changing anything structural.
 
-Status: design done, implementation not started. Requirements are in `docs/REQUIREMENTS.md`, the design and build phases in `docs/ARCHITECTURE.md` and `docs/decisions/`. Don't add features that aren't in the requirements.
+Status: phase 1 (connection and card shell) built; phases 2–6 to go. Requirements are in `docs/REQUIREMENTS.md`, the design and build phases in `docs/ARCHITECTURE.md` and `docs/decisions/`. Don't add features that aren't in the requirements.
 
 ## Standing requirements
 
@@ -26,4 +26,4 @@ Status: design done, implementation not started. Requirements are in `docs/REQUI
 - `./scripts_test.sh [pytest args]`: ruff + tests in a Python 3.14 container.
 - `docker run --rm -v "$PWD:/github/workspace" ghcr.io/home-assistant/hassfest`: HA manifest/translation validation.
 - `strings.json` and `translations/en.json` must stay identical (a test checks this).
-- Card (once `frontend/` exists): `cd frontend && npm ci && npm run build && npm test`. Commit the rebuilt `custom_components/recipesage/www/recipesage-card.js` with any card change.
+- `./scripts_frontend.sh`: card lint + tests + build in a Node container (`./scripts_frontend.sh install` to change dependencies). Commit the rebuilt `custom_components/recipesage/www/recipesage-card.js` with any card change; CI checks it matches.

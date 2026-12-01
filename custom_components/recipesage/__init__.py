@@ -1,16 +1,62 @@
-"""RecipeSage integration for Home Assistant (scaffold; features to come)."""
+"""RecipeSage integration for Home Assistant."""
 
 from __future__ import annotations
 
+import logging
+from pathlib import Path
+
+from homeassistant.components.http import StaticPathConfig
+from homeassistant.const import CONF_TOKEN, CONF_URL, CONF_VERIFY_SSL
 from homeassistant.core import HomeAssistant
 from homeassistant.helpers import config_validation as cv
+from homeassistant.helpers.aiohttp_client import async_get_clientsession
 from homeassistant.helpers.typing import ConfigType
 
-from .const import DOMAIN
+from .api import RecipeSageClient, RecipeSageError
+from .const import CARD_FILENAME, CARD_URL, DOMAIN, VERSION
+from .coordinator import RecipeSageConfigEntry, RecipeSageCoordinator
+from .websocket_api import async_register_websocket_commands
+
+_LOGGER = logging.getLogger(__name__)
 
 CONFIG_SCHEMA = cv.config_entry_only_config_schema(DOMAIN)
 
 
 async def async_setup(hass: HomeAssistant, config: ConfigType) -> bool:
-    """Set up the integration. Nothing to do until the first feature lands."""
+    """Serve the Lovelace card and register the card's websocket commands."""
+    await hass.http.async_register_static_paths(
+        [StaticPathConfig(CARD_URL, str(Path(__file__).parent / "www" / CARD_FILENAME), cache_headers=True)]
+    )
+    if "frontend" in hass.config.components:
+        from homeassistant.components.frontend import add_extra_js_url
+
+        # The version in the URL makes browsers fetch the new card after an upgrade.
+        add_extra_js_url(hass, f"{CARD_URL}?v={VERSION}")
+    async_register_websocket_commands(hass)
     return True
+
+
+def _client(hass: HomeAssistant, entry: RecipeSageConfigEntry) -> RecipeSageClient:
+    session = async_get_clientsession(hass, verify_ssl=entry.data.get(CONF_VERIFY_SSL, True))
+    return RecipeSageClient(session, entry.data[CONF_URL], entry.data[CONF_TOKEN])
+
+
+async def async_setup_entry(hass: HomeAssistant, entry: RecipeSageConfigEntry) -> bool:
+    """Set up one RecipeSage account."""
+    coordinator = RecipeSageCoordinator(hass, entry, _client(hass, entry))
+    await coordinator.async_config_entry_first_refresh()
+    entry.runtime_data = coordinator
+    return True
+
+
+async def async_unload_entry(hass: HomeAssistant, entry: RecipeSageConfigEntry) -> bool:
+    """Unload an account. The session stays valid so a reload needs no sign-in."""
+    return True
+
+
+async def async_remove_entry(hass: HomeAssistant, entry: RecipeSageConfigEntry) -> None:
+    """End the RecipeSage session when the account is removed (best effort)."""
+    try:
+        await _client(hass, entry).logout()
+    except RecipeSageError as err:
+        _LOGGER.debug("Could not end the RecipeSage session on removal: %s", err)

@@ -1,0 +1,128 @@
+/**
+ * RecipeSage card (phase 1 shell).
+ *
+ * It talks only to the integration's `recipesage/...` websocket commands,
+ * never to RecipeSage, so it never sees credentials (docs/decisions/0005).
+ * Recipe, shopping list and meal plan views are added in later phases.
+ */
+import { LitElement, css, html, nothing } from "lit";
+import { customElement, property, state } from "lit/decorators.js";
+
+import "./recipesage-card-editor";
+import type { Account, HomeAssistant, RecipeSageCardConfig } from "./types";
+
+@customElement("recipesage-card")
+export class RecipeSageCard extends LitElement {
+  @property({ attribute: false }) hass?: HomeAssistant;
+  @state() private config?: RecipeSageCardConfig;
+  @state() private accounts?: Account[];
+  @state() private error?: string;
+
+  private loading = false;
+
+  static getConfigElement(): HTMLElement {
+    return document.createElement("recipesage-card-editor");
+  }
+
+  static getStubConfig(): Partial<RecipeSageCardConfig> {
+    return {};
+  }
+
+  setConfig(config: RecipeSageCardConfig): void {
+    if (!config) throw new Error("Invalid configuration");
+    this.config = config;
+  }
+
+  getCardSize(): number {
+    return 2;
+  }
+
+  protected updated(changed: Map<string, unknown>): void {
+    if (changed.has("hass") && this.hass && this.accounts === undefined && !this.loading) {
+      void this.loadAccounts();
+    }
+  }
+
+  async loadAccounts(): Promise<void> {
+    if (!this.hass) return;
+    this.loading = true;
+    try {
+      this.accounts = await this.hass.callWS<Account[]>({ type: "recipesage/accounts" });
+      this.error = undefined;
+    } catch {
+      this.error = "Could not load RecipeSage accounts. Is the integration set up?";
+    } finally {
+      this.loading = false;
+    }
+  }
+
+  protected render() {
+    if (!this.config) return nothing;
+    return html`
+      <ha-card .header=${this.config.title ?? "RecipeSage"}>
+        <div class="content">${this.renderBody()}</div>
+      </ha-card>
+    `;
+  }
+
+  private renderBody() {
+    if (this.error) return html`<p class="error">${this.error}</p>`;
+    if (this.accounts === undefined) return html`<p>Loading…</p>`;
+    if (this.accounts.length === 0) return html`<p>No RecipeSage accounts are set up yet.</p>`;
+    return html`
+      <ul>
+        ${this.accounts.map(
+          (account) => html`
+            <li>
+              <span class="name">${account.title}</span>
+              <span class="status ${account.loaded ? "ok" : "problem"}"
+                >${account.loaded ? "Connected" : "Not connected"}</span
+              >
+            </li>
+          `,
+        )}
+      </ul>
+    `;
+  }
+
+  static styles = css`
+    .content {
+      padding: 0 16px 16px;
+    }
+    ul {
+      list-style: none;
+      margin: 0;
+      padding: 0;
+    }
+    li {
+      display: flex;
+      justify-content: space-between;
+      padding: 4px 0;
+    }
+    .status.ok {
+      color: var(--success-color);
+    }
+    .status.problem,
+    .error {
+      color: var(--error-color);
+    }
+  `;
+}
+
+declare global {
+  interface Window {
+    customCards?: Array<{ type: string; name: string; description: string; preview?: boolean }>;
+  }
+  interface HTMLElementTagNameMap {
+    "recipesage-card": RecipeSageCard;
+  }
+}
+
+window.customCards = window.customCards ?? [];
+if (!window.customCards.some((card) => card.type === "recipesage-card")) {
+  window.customCards.push({
+    type: "recipesage-card",
+    name: "RecipeSage",
+    description: "Recipes, shopping lists and meal plans from RecipeSage.",
+  });
+}

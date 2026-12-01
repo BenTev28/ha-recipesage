@@ -1,6 +1,6 @@
 # Using the RecipeSage integration
 
-> **Beta.** The integration connects your RecipeSage account and shows your recipe book (read-only). Shopping lists and meal plans arrive in later releases (see [ARCHITECTURE.md](ARCHITECTURE.md)).
+> **Beta.** The integration connects your RecipeSage account and shows your recipe book (read-only). The safety layer for changes (permissions, change history, undo) is in place. Shopping lists and meal plans arrive in the next releases (see [ARCHITECTURE.md](ARCHITECTURE.md)).
 
 ## Install
 
@@ -69,6 +69,54 @@ Uses RecipeSage's own search, which looks at titles, ingredients, directions and
 ### About recipe IDs
 
 RecipeSage lets anyone who has a recipe's ID read that recipe. The integration shows IDs in pick list attributes and service responses, inside Home Assistant only. Don't post them anywhere public.
+
+## Who can make changes
+
+Shopping list and meal plan changes made through Home Assistant are limited to the users you choose. Set this in **Settings → Devices & services → RecipeSage → Configure → Who can make changes**:
+
+- **Can change shopping lists** and **Can change meal plans:** the Home Assistant users allowed to make each kind of change.
+  - Until you save this form, only administrators can.
+  - After you save it, only the users you ticked can, administrators included.
+- **Allow automations and scripts:** whether changes started by automations and scripts are allowed. These don't run as any user. It's on by default.
+
+These limits apply only to changes made through Home Assistant. Anyone with the RecipeSage login can still change anything in RecipeSage's own apps. Any Home Assistant administrator can change these settings.
+
+## Change history and undo
+
+Every change made through Home Assistant is recorded: who made it, when, and the items before and after. Refused changes (no permission, or a conflict) are recorded too.
+
+- Set how much history to keep in **Configure → Change history**. The defaults are 1,000 changes and 90 days. Undo only works for changes still in the history.
+- `recipesage.get_audit_log` returns recent changes, newest first. You can pass `limit`, and `kind` (`shopping_list` or `meal_plan`).
+- `recipesage.undo` undoes a change: pass `journal_id` from the history, or leave it empty to undo your own most recent change.
+  - **Refused if the items have changed since,** in Home Assistant or in RecipeSage. It never overwrites someone else's newer edit.
+  - **Deleted items come back with new IDs.** Their creator in RecipeSage becomes the account Home Assistant uses.
+  - **Categories:** RecipeSage can't clear a shopping item's category. If a change gave an item a category it didn't have, undo leaves that category in place.
+  - **Limits:** an undo can't itself be undone, and meal plan items more than 180 days in the past can't be undone.
+- Changes also appear in the **Logbook**.
+- The history is stored in Home Assistant (`.storage/recipesage.audit.<entry id>`) and removed when you remove the account. It doesn't contain your password or session token.
+
+## Change events
+
+When a shopping list or meal plan changes, the integration fires `recipesage_shopping_list_changed` or `recipesage_meal_plan_changed`. Use these as automation triggers. The event data has:
+
+| Field | Meaning |
+|---|---|
+| `config_entry_id` | The RecipeSage account |
+| `container_id` | The shopping list or meal plan |
+| `origin` | `ha` for a change made through Home Assistant, `external` for one made elsewhere |
+| `action` | `add`, `update`, `delete` or `undo` (and `sync` for external changes) |
+| `added`, `removed` | Items, with their fields |
+| `changed` | Items with `before` and `after` fields |
+| `journal_id` | The change history entry (for changes made through Home Assistant) |
+
+The integration keeps a live connection to RecipeSage, so changes made elsewhere are noticed within seconds. External-change events start with the shopping list and meal plan releases.
+
+## Conflicts and last-write-wins
+
+Before changing an item, the integration reads it again. If it changed since you (or the card) last saw it, the change is refused. A small window remains between that check and the write, about one round trip:
+
+- **Shopping list items:** only the fields being changed are sent. A simultaneous edit to a different field is kept; one to the same field is overwritten by whichever write arrives last.
+- **Meal plan items:** RecipeSage replaces the whole item. A simultaneous edit to any field of the same item can be overwritten.
 
 ## The card
 

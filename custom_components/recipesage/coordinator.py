@@ -12,6 +12,7 @@ from collections.abc import Awaitable, Callable
 from dataclasses import dataclass, field
 import logging
 import time
+from typing import TYPE_CHECKING
 
 from homeassistant.config_entries import ConfigEntry
 from homeassistant.core import HomeAssistant
@@ -28,6 +29,11 @@ from .const import (
 )
 from .models import Friend, RecipeSummary
 
+if TYPE_CHECKING:
+    from .audit import AuditJournal
+    from .gateway import EchoTracker, WriteGateway
+    from .realtime import RealtimeListener
+
 _LOGGER = logging.getLogger(__name__)
 
 
@@ -38,6 +44,10 @@ class RecipeSageRuntime:
     client: RecipeSageClient
     session: RecipeSageCoordinator
     recipes: RecipeBookCoordinator
+    journal: AuditJournal
+    echoes: EchoTracker
+    gateway: WriteGateway
+    realtime: RealtimeListener
 
 
 type RecipeSageConfigEntry = ConfigEntry[RecipeSageRuntime]

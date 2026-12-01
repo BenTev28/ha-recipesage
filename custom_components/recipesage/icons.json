@@ -1,13 +1,29 @@
 {
   "entity": {
     "select": {
-      "recipes": { "default": "mdi:book-open-variant" },
-      "label_recipes": { "default": "mdi:tag-outline" },
-      "friend_recipes": { "default": "mdi:account-heart-outline" }
+      "recipes": {
+        "default": "mdi:book-open-variant"
+      },
+      "label_recipes": {
+        "default": "mdi:tag-outline"
+      },
+      "friend_recipes": {
+        "default": "mdi:account-heart-outline"
+      }
     }
   },
   "services": {
-    "get_recipe": { "service": "mdi:chef-hat" },
-    "search_recipes": { "service": "mdi:book-search-outline" }
+    "get_recipe": {
+      "service": "mdi:chef-hat"
+    },
+    "search_recipes": {
+      "service": "mdi:book-search-outline"
+    },
+    "undo": {
+      "service": "mdi:undo"
+    },
+    "get_audit_log": {
+      "service": "mdi:history"
+    }
   }
 }

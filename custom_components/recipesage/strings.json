@@ -40,6 +40,14 @@
   "options": {
     "step": {
       "init": {
+        "title": "RecipeSage options",
+        "menu_options": {
+          "pick_lists": "Recipe pick lists",
+          "permissions": "Who can make changes",
+          "history": "Change history"
+        }
+      },
+      "pick_lists": {
         "title": "Recipe pick lists",
         "description": "Every account gets a pick list of all its recipes. Choose labels and friends that should get a pick list of their own. Friends' lists show only what each friend shares with you.",
         "data": {
@@ -49,6 +57,28 @@
         "data_description": {
           "label_lists": "One pick list per label, with the recipes that have that label.",
           "friend_lists": "One pick list per friend, with the recipes they share with you."
+        }
+      },
+      "permissions": {
+        "title": "Who can make changes",
+        "description": "Choose which Home Assistant users may change shopping lists and meal plans through Home Assistant. This applies only in Home Assistant: anyone with the RecipeSage login can still change anything in RecipeSage's own apps. Other administrators can change these settings.",
+        "data": {
+          "shopping_list_writers": "Can change shopping lists",
+          "meal_plan_writers": "Can change meal plans",
+          "allow_automations": "Allow automations and scripts"
+        },
+        "data_description": {
+          "shopping_list_writers": "Until you save this form, only administrators can.",
+          "meal_plan_writers": "Until you save this form, only administrators can.",
+          "allow_automations": "Changes started by automations or scripts, which don't run as any user."
+        }
+      },
+      "history": {
+        "title": "Change history",
+        "description": "Every change made through Home Assistant is kept in a history, which is also what undo uses. Older entries are removed.",
+        "data": {
+          "audit_max_entries": "Keep at most this many changes",
+          "audit_retention_days": "Keep changes for this many days"
         }
       }
     },
@@ -109,6 +139,38 @@
           "description": "Which RecipeSage account to search. Needed when more than one account is set up."
         }
       }
+    },
+    "undo": {
+      "name": "Undo",
+      "description": "Undoes a change made through Home Assistant. Refused if the items have changed since.",
+      "fields": {
+        "journal_id": {
+          "name": "Change",
+          "description": "The ID of the change, from the change history. Leave empty to undo your own most recent change."
+        },
+        "config_entry_id": {
+          "name": "Account",
+          "description": "Which RecipeSage account. Needed when more than one account is set up."
+        }
+      }
+    },
+    "get_audit_log": {
+      "name": "Get change history",
+      "description": "Returns recent changes made through Home Assistant, newest first.",
+      "fields": {
+        "limit": {
+          "name": "How many",
+          "description": "The most entries to return."
+        },
+        "kind": {
+          "name": "Only",
+          "description": "Only shopping list or only meal plan changes."
+        },
+        "config_entry_id": {
+          "name": "Account",
+          "description": "Which RecipeSage account. Needed when more than one account is set up."
+        }
+      }
     }
   },
   "exceptions": {
@@ -132,6 +194,32 @@
     },
     "request_failed": {
       "message": "RecipeSage request failed: {error}"
+    },
+    "not_allowed_shopping_list": {
+      "message": "You aren't allowed to change shopping lists. An administrator can change this in the integration's options."
+    },
+    "not_allowed_meal_plan": {
+      "message": "You aren't allowed to change meal plans. An administrator can change this in the integration's options."
+    },
+    "conflict": {
+      "message": "Not changed: someone changed {items} in the meantime. Refresh and try again."
+    },
+    "nothing_to_undo": {
+      "message": "There's no change to undo."
+    },
+    "cannot_undo_undo": {
+      "message": "An undo can't itself be undone."
+    },
+    "not_undoable": {
+      "message": "That change can't be undone (it was refused, failed, already undone, or its new items couldn't be identified)."
+    }
+  },
+  "selector": {
+    "kind": {
+      "options": {
+        "shopping_list": "Shopping lists",
+        "meal_plan": "Meal plans"
+      }
     }
   }
 }

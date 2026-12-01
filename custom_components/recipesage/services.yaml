@@ -31,3 +31,34 @@ search_recipes:
       selector:
         config_entry:
           integration: recipesage
+
+undo:
+  fields:
+    journal_id:
+      selector:
+        text:
+    config_entry_id:
+      selector:
+        config_entry:
+          integration: recipesage
+
+get_audit_log:
+  fields:
+    limit:
+      default: 50
+      selector:
+        number:
+          min: 1
+          max: 1000
+          mode: box
+    kind:
+      selector:
+        select:
+          options:
+            - shopping_list
+            - meal_plan
+          translation_key: kind
+    config_entry_id:
+      selector:
+        config_entry:
+          integration: recipesage

@@ -150,6 +150,16 @@ def mock_server(
     )
 
 
+@pytest.fixture(autouse=True)
+def no_realtime(request: pytest.FixtureRequest) -> Generator[None]:
+    """Don't open the realtime websocket in tests, except where a test asks for it."""
+    if "realtime" in request.keywords:
+        yield
+        return
+    with patch("custom_components.recipesage.realtime.RealtimeListener.start"):
+        yield
+
+
 @pytest.fixture
 def config_entry() -> MockConfigEntry:
     return MockConfigEntry(

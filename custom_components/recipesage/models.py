@@ -142,3 +142,116 @@ class Friend:
     @classmethod
     def from_api(cls, raw: dict[str, Any]) -> Friend:
         return cls(id=raw["id"], name=_text(raw.get("name")) or _text(raw.get("handle")) or "Friend")
+
+
+# Shopping lists and meal plans (phase 3 client; HA surfaces in phases 4 and 5)
+
+
+def _creator(raw: dict[str, Any]) -> str | None:
+    """RecipeSage records who created an item, not who last edited it."""
+    return _owner_name(raw)
+
+
+@dataclass(frozen=True, slots=True)
+class ShoppingList:
+    id: str
+    title: str
+    owner_name: str | None
+
+    @classmethod
+    def from_api(cls, raw: dict[str, Any]) -> ShoppingList:
+        return cls(id=raw["id"], title=_text(raw.get("title")) or "Shopping list", owner_name=_owner_name(raw))
+
+
+@dataclass(frozen=True, slots=True)
+class ShoppingListItem:
+    id: str
+    title: str
+    completed: bool
+    category: str | None
+    recipe_id: str | None
+    created_by: str | None
+    updated_at: str
+
+    @classmethod
+    def from_api(cls, raw: dict[str, Any]) -> ShoppingListItem:
+        return cls(
+            id=raw["id"],
+            title=raw["title"],
+            completed=bool(raw["completed"]),
+            category=raw.get("categoryTitle") or None,
+            recipe_id=raw.get("recipeId"),
+            created_by=_creator(raw),
+            updated_at=raw["updatedAt"],
+        )
+
+    def fields(self) -> dict[str, Any]:
+        """The editable fields, in the integration's own names."""
+        return {
+            "title": self.title,
+            "completed": self.completed,
+            "category": self.category,
+            "recipe_id": self.recipe_id,
+        }
+
+
+@dataclass(frozen=True, slots=True)
+class MealPlan:
+    id: str
+    title: str
+    owner_name: str | None
+    meal_options: tuple[str, ...]
+
+    @classmethod
+    def from_api(cls, raw: dict[str, Any]) -> MealPlan:
+        return cls(
+            id=raw["id"],
+            title=_text(raw.get("title")) or "Meal plan",
+            owner_name=_owner_name(raw),
+            meal_options=meal_options(raw.get("customMealOptions")),
+        )
+
+
+DEFAULT_MEALS = ("breakfast", "lunch", "dinner", "snacks", "other")
+
+
+def meal_options(custom: Any) -> tuple[str, ...]:
+    """The meals a plan offers. Custom options are newline-separated, each optionally prefixed `#rrggbb `."""
+    lines = [line.strip() for line in _text(custom).splitlines() if line.strip()]
+    if not lines:
+        return DEFAULT_MEALS
+    return tuple(line.split(" ", 1)[1].strip() if line.startswith("#") and " " in line else line for line in lines)
+
+
+@dataclass(frozen=True, slots=True)
+class MealPlanItem:
+    id: str
+    title: str
+    date: str  # YYYY-MM-DD
+    meal: str
+    recipe_id: str | None
+    notes: str
+    created_by: str | None
+    updated_at: str
+
+    @classmethod
+    def from_api(cls, raw: dict[str, Any]) -> MealPlanItem:
+        return cls(
+            id=raw["id"],
+            title=raw["title"],
+            date=raw.get("scheduledDate") or (raw.get("scheduled") or "")[:10],
+            meal=raw["meal"],
+            recipe_id=raw.get("recipeId"),
+            notes=raw.get("notes") or "",
+            created_by=_creator(raw),
+            updated_at=raw["updatedAt"],
+        )
+
+    def fields(self) -> dict[str, Any]:
+        return {
+            "title": self.title,
+            "date": self.date,
+            "meal": self.meal,
+            "recipe_id": self.recipe_id,
+            "notes": self.notes,
+        }

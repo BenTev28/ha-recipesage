@@ -1,0 +1,33 @@
+get_recipe:
+  fields:
+    recipe_id:
+      example: "00000000-0000-4000-8000-000000000000"
+      selector:
+        text:
+    entity_id:
+      selector:
+        entity:
+          integration: recipesage
+          domain: select
+    config_entry_id:
+      selector:
+        config_entry:
+          integration: recipesage
+
+search_recipes:
+  fields:
+    query:
+      required: true
+      example: "lentil"
+      selector:
+        text:
+    label:
+      selector:
+        text:
+    friend:
+      selector:
+        text:
+    config_entry_id:
+      selector:
+        config_entry:
+          integration: recipesage

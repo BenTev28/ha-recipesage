@@ -1,15 +1,17 @@
 /**
- * RecipeSage card (phase 1 shell).
+ * RecipeSage card.
  *
+ * One card type; each card's `view` (chosen in the card editor) decides what
+ * it shows, so different views can sit side by side (docs/decisions/0005).
  * It talks only to the integration's `recipesage/...` websocket commands,
- * never to RecipeSage, so it never sees credentials (docs/decisions/0005).
- * Recipe, shopping list and meal plan views are added in later phases.
+ * never to RecipeSage, so it never sees credentials.
  */
 import { LitElement, css, html, nothing } from "lit";
 import { property, state } from "lit/decorators.js";
 
 import { RecipeSageCardEditor } from "./recipesage-card-editor";
 import { defineOnce, whenHomeAssistantReady } from "./define";
+import { RecipeSageRecipesView } from "./recipes-view";
 import type { Account, HomeAssistant, RecipeSageCardConfig } from "./types";
 
 export class RecipeSageCard extends LitElement {
@@ -34,10 +36,15 @@ export class RecipeSageCard extends LitElement {
   }
 
   getCardSize(): number {
-    return 2;
+    return this.view === "recipes" ? 8 : 2;
+  }
+
+  private get view() {
+    return this.config?.view ?? "overview";
   }
 
   protected updated(changed: Map<string, unknown>): void {
+    if (this.view !== "overview") return;
     if (changed.has("hass") && this.hass && this.accounts === undefined && !this.loading) {
       void this.loadAccounts();
     }
@@ -66,6 +73,9 @@ export class RecipeSageCard extends LitElement {
   }
 
   private renderBody() {
+    if (this.view === "recipes") {
+      return html`<recipesage-recipes-view .hass=${this.hass} .config=${this.config}></recipesage-recipes-view>`;
+    }
     if (this.error) return html`<p class="error">${this.error}</p>`;
     if (this.accounts === undefined) return html`<p>Loading…</p>`;
     if (this.accounts.length === 0) return html`<p>No RecipeSage accounts are set up yet.</p>`;
@@ -115,11 +125,13 @@ declare global {
   }
   interface HTMLElementTagNameMap {
     "recipesage-card": RecipeSageCard;
+    "recipesage-recipes-view": RecipeSageRecipesView;
   }
 }
 
 void whenHomeAssistantReady().then(() => {
   defineOnce("recipesage-card-editor", RecipeSageCardEditor);
+  defineOnce("recipesage-recipes-view", RecipeSageRecipesView);
   defineOnce("recipesage-card", RecipeSageCard);
 });
 

@@ -2,7 +2,7 @@
 
 A Home Assistant custom integration (`custom_components/recipesage`) for a [RecipeSage](https://github.com/julianpoy/RecipeSage) instance, self-hosted or hosted. Read `docs/ARCHITECTURE.md` before changing anything structural.
 
-Status: phase 1 (connection and card shell) built; phases 2–6 to go. Requirements are in `docs/REQUIREMENTS.md`, the design and build phases in `docs/ARCHITECTURE.md` and `docs/decisions/`. Don't add features that aren't in the requirements.
+Status: phases 1 (connection, card shell) and 2 (read-only recipe book) built; phases 3–6 to go. Requirements are in `docs/REQUIREMENTS.md`, the design and build phases in `docs/ARCHITECTURE.md` and `docs/decisions/`. Don't add features that aren't in the requirements.
 
 ## Standing requirements
 

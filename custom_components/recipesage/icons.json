@@ -1,0 +1,13 @@
+{
+  "entity": {
+    "select": {
+      "recipes": { "default": "mdi:book-open-variant" },
+      "label_recipes": { "default": "mdi:tag-outline" },
+      "friend_recipes": { "default": "mdi:account-heart-outline" }
+    }
+  },
+  "services": {
+    "get_recipe": { "service": "mdi:chef-hat" },
+    "search_recipes": { "service": "mdi:book-search-outline" }
+  }
+}

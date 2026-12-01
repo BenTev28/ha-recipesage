@@ -7,6 +7,7 @@ the route name, never a URL with credentials or request headers.
 
 from __future__ import annotations
 
+from collections.abc import Callable
 from dataclasses import dataclass, field
 from http import HTTPStatus
 import json as jsonlib
@@ -16,6 +17,8 @@ from urllib.parse import urlsplit, urlunsplit
 
 import aiohttp
 
+from .models import Friend, Recipe, RecipeSummary
+
 _LOGGER = logging.getLogger(__name__)
 
 COMPAT_PREFIX = "/compat/v2"
@@ -23,6 +26,14 @@ LOGIN_PATH = f"{COMPAT_PREFIX}/users/login"
 LOGOUT_PATH = f"{COMPAT_PREFIX}/users/logout"
 VALIDATE_SESSION_PATH = f"{COMPAT_PREFIX}/users/validateSession"
 GET_ME_PATH = f"{COMPAT_PREFIX}/users/getMe"
+GET_RECIPES_PATH = f"{COMPAT_PREFIX}/recipes/getRecipes"
+GET_RECIPE_PATH = f"{COMPAT_PREFIX}/recipes/getRecipe"
+SEARCH_RECIPES_PATH = f"{COMPAT_PREFIX}/recipes/searchRecipes"
+GET_LABELS_PATH = f"{COMPAT_PREFIX}/labels/getLabels"
+GET_FRIENDS_PATH = f"{COMPAT_PREFIX}/users/getMyFriends"
+
+RECIPE_PAGE_SIZE = 200  # the API's maximum
+MAX_RECIPES = 10_000  # stop paging past this; protects HA's memory on very large collections
 
 HOSTED_API_HOST = "api.recipesage.com"
 HOSTED_WEBSOCKET_URL = "wss://grip.recipesage.com/ws"
@@ -129,6 +140,13 @@ async def discover_api_base(session: aiohttp.ClientSession, url: str) -> tuple[s
     raise CannotConnect("could not reach the server")
 
 
+def _parse[T](parser: Callable[[dict[str, Any]], T], items: list[Any], route: str) -> list[T]:
+    try:
+        return [parser(raw) for raw in items]
+    except (KeyError, TypeError, AttributeError):
+        raise ApiError(f"unexpected {route} response") from None
+
+
 class RecipeSageClient:
     """A thin, typed wrapper around the RecipeSage REST routes this integration uses."""
 
@@ -226,3 +244,71 @@ class RecipeSageClient:
         """End the session on the server."""
         await self._request("POST", LOGOUT_PATH)
         self._token = None
+
+    # Recipe book (read-only). There are deliberately no methods that create,
+    # edit or delete recipes (docs/REQUIREMENTS.md).
+
+    async def get_recipes(
+        self, user_ids: list[str] | None = None, labels: list[str] | None = None
+    ) -> list[RecipeSummary]:
+        """All recipes in the main folder, sorted by title. `user_ids` selects a friend's recipes."""
+        body: dict[str, Any] = {
+            "folder": "main",
+            "orderBy": "title",
+            "orderDirection": "asc",
+            "limit": RECIPE_PAGE_SIZE,
+        }
+        if user_ids:
+            body["userIds"] = user_ids
+        if labels:
+            body["labels"] = labels
+        recipes: list[RecipeSummary] = []
+        offset = 0
+        while offset < MAX_RECIPES:
+            data = await self._request("POST", GET_RECIPES_PATH, json={**body, "offset": offset})
+            page = data.get("recipes") if isinstance(data, dict) else None
+            if not isinstance(page, list):
+                raise ApiError("unexpected getRecipes response")
+            recipes.extend(_parse(RecipeSummary.from_api, page, "getRecipes"))
+            offset += len(page)
+            if not page or offset >= int(data.get("totalCount", 0)):
+                break
+        return recipes
+
+    async def get_recipe(self, recipe_id: str) -> Recipe:
+        data = await self._request("GET", GET_RECIPE_PATH, params={"id": recipe_id})
+        if not isinstance(data, dict) or "id" not in data:
+            raise ApiError("unexpected getRecipe response")
+        return _parse(Recipe.from_api, [data], "getRecipe")[0]
+
+    async def search_recipes(
+        self, term: str, user_ids: list[str] | None = None, labels: list[str] | None = None
+    ) -> list[RecipeSummary]:
+        """RecipeSage's own full-text search (titles, ingredients, instructions and more)."""
+        body: dict[str, Any] = {"searchTerm": term, "folder": "main"}
+        if user_ids:
+            body["userIds"] = user_ids
+        if labels:
+            body["labels"] = labels
+        data = await self._request("POST", SEARCH_RECIPES_PATH, json=body)
+        page = data.get("recipes") if isinstance(data, dict) else None
+        if not isinstance(page, list):
+            raise ApiError("unexpected searchRecipes response")
+        return _parse(RecipeSummary.from_api, page, "searchRecipes")
+
+    async def get_labels(self) -> list[str]:
+        """Titles of the account's own labels, sorted."""
+        data = await self._request("GET", GET_LABELS_PATH)
+        if not isinstance(data, list):
+            raise ApiError("unexpected getLabels response")
+        return sorted(
+            {item["title"] for item in data if isinstance(item, dict) and item.get("title")}, key=str.casefold
+        )
+
+    async def get_friends(self) -> list[Friend]:
+        """Accepted friends (not pending requests), sorted by name."""
+        data = await self._request("GET", GET_FRIENDS_PATH)
+        friends = data.get("friends") if isinstance(data, dict) else None
+        if not isinstance(friends, list):
+            raise ApiError("unexpected getMyFriends response")
+        return sorted(_parse(Friend.from_api, friends, "getMyFriends"), key=lambda f: f.name.casefold())

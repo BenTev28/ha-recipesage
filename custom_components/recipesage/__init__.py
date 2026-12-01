@@ -6,7 +6,7 @@ import logging
 from pathlib import Path
 
 from homeassistant.components.http import StaticPathConfig
-from homeassistant.const import CONF_TOKEN, CONF_URL, CONF_VERIFY_SSL
+from homeassistant.const import CONF_TOKEN, CONF_URL, CONF_VERIFY_SSL, Platform
 from homeassistant.core import HomeAssistant
 from homeassistant.helpers import config_validation as cv
 from homeassistant.helpers.aiohttp_client import async_get_clientsession
@@ -14,12 +14,14 @@ from homeassistant.helpers.typing import ConfigType
 
 from .api import RecipeSageClient, RecipeSageError
 from .const import CARD_FILENAME, CARD_URL, DOMAIN, VERSION
-from .coordinator import RecipeSageConfigEntry, RecipeSageCoordinator
+from .coordinator import RecipeBookCoordinator, RecipeSageConfigEntry, RecipeSageCoordinator, RecipeSageRuntime
+from .services import async_register_services
 from .websocket_api import async_register_websocket_commands
 
 _LOGGER = logging.getLogger(__name__)
 
 CONFIG_SCHEMA = cv.config_entry_only_config_schema(DOMAIN)
+PLATFORMS = [Platform.SELECT]
 
 
 async def async_setup(hass: HomeAssistant, config: ConfigType) -> bool:
@@ -33,6 +35,7 @@ async def async_setup(hass: HomeAssistant, config: ConfigType) -> bool:
         # The version in the URL makes browsers fetch the new card after an upgrade.
         add_extra_js_url(hass, f"{CARD_URL}?v={VERSION}")
     async_register_websocket_commands(hass)
+    async_register_services(hass)
     return True
 
 
@@ -43,15 +46,25 @@ def _client(hass: HomeAssistant, entry: RecipeSageConfigEntry) -> RecipeSageClie
 
 async def async_setup_entry(hass: HomeAssistant, entry: RecipeSageConfigEntry) -> bool:
     """Set up one RecipeSage account."""
-    coordinator = RecipeSageCoordinator(hass, entry, _client(hass, entry))
-    await coordinator.async_config_entry_first_refresh()
-    entry.runtime_data = coordinator
+    client = _client(hass, entry)
+    session = RecipeSageCoordinator(hass, entry, client)
+    await session.async_config_entry_first_refresh()
+    recipes = RecipeBookCoordinator(hass, entry, client)
+    await recipes.async_config_entry_first_refresh()
+    entry.runtime_data = RecipeSageRuntime(client=client, session=session, recipes=recipes)
+    entry.async_on_unload(entry.add_update_listener(_async_options_updated))
+    await hass.config_entries.async_forward_entry_setups(entry, PLATFORMS)
     return True
+
+
+async def _async_options_updated(hass: HomeAssistant, entry: RecipeSageConfigEntry) -> None:
+    """Pick-list choices changed: reload so entities match."""
+    await hass.config_entries.async_reload(entry.entry_id)
 
 
 async def async_unload_entry(hass: HomeAssistant, entry: RecipeSageConfigEntry) -> bool:
     """Unload an account. The session stays valid so a reload needs no sign-in."""
-    return True
+    return await hass.config_entries.async_unload_platforms(entry, PLATFORMS)
 
 
 async def async_remove_entry(hass: HomeAssistant, entry: RecipeSageConfigEntry) -> None:

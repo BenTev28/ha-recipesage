@@ -2,13 +2,14 @@
 
 from __future__ import annotations
 
-from collections.abc import Mapping
+from collections.abc import Callable, Mapping
 import logging
 from typing import Any
 from urllib.parse import urlsplit
 
 from homeassistant.config_entries import ConfigFlow, ConfigFlowResult
 from homeassistant.const import CONF_EMAIL, CONF_PASSWORD, CONF_TOKEN, CONF_URL, CONF_VERIFY_SSL
+from homeassistant.data_entry_flow import AbortFlow
 from homeassistant.helpers.aiohttp_client import async_get_clientsession
 from homeassistant.helpers.selector import TextSelector, TextSelectorConfig, TextSelectorType
 import voluptuous as vol
@@ -77,6 +78,27 @@ class RecipeSageConfigFlow(ConfigFlow, domain=DOMAIN):
         client = RecipeSageClient(session, api_base)
         return client, await client.login(email, password)
 
+    @staticmethod
+    async def _display_name(client: RecipeSageClient) -> str | None:
+        """The profile name for the entry title; not worth failing setup over."""
+        try:
+            return await client.get_display_name()
+        except RecipeSageError as err:
+            _LOGGER.debug("Could not read the profile name: %s", err)
+            return None
+
+    @staticmethod
+    async def _abort_and_sign_out_if(client: RecipeSageClient, check: Callable[[], None], reason: str) -> None:
+        """Run an abort check; if the flow aborts, end the session we just opened so it isn't left behind."""
+        try:
+            check()
+        except AbortFlow:
+            try:
+                await client.logout()
+            except RecipeSageError as err:
+                _LOGGER.debug("Could not end the unused session (%s): %s", reason, err)
+            raise
+
     async def async_step_user(self, user_input: dict[str, Any] | None = None) -> ConfigFlowResult:
         errors: dict[str, str] = {}
         if user_input is not None:
@@ -84,15 +106,16 @@ class RecipeSageConfigFlow(ConfigFlow, domain=DOMAIN):
                 client, login = await self._login(
                     user_input[CONF_URL], user_input[CONF_EMAIL], user_input[CONF_PASSWORD], user_input[CONF_VERIFY_SSL]
                 )
-                name = await client.get_display_name()
             except RecipeSageError as err:
                 errors["base"] = _error_key(err)
                 _LOGGER.debug("Sign-in failed: %s", err)
             else:
                 await self.async_set_unique_id(_unique_id(client.api_base, login.user_id))
-                self._abort_if_unique_id_configured()
+                await self._abort_and_sign_out_if(
+                    client, lambda: self._abort_if_unique_id_configured(), "already_configured"
+                )
                 return self.async_create_entry(
-                    title=name or "RecipeSage",
+                    title=await self._display_name(client) or "RecipeSage",
                     data={
                         CONF_URL: client.api_base,
                         CONF_VERIFY_SSL: user_input[CONF_VERIFY_SSL],
@@ -126,7 +149,9 @@ class RecipeSageConfigFlow(ConfigFlow, domain=DOMAIN):
                 _LOGGER.debug("Re-authentication failed: %s", err)
             else:
                 await self.async_set_unique_id(_unique_id(client.api_base, login.user_id))
-                self._abort_if_unique_id_mismatch(reason="wrong_account")
+                await self._abort_and_sign_out_if(
+                    client, lambda: self._abort_if_unique_id_mismatch(reason="wrong_account"), "wrong_account"
+                )
                 return self.async_update_reload_and_abort(entry, data_updates={CONF_TOKEN: login.token})
         return self.async_show_form(
             step_id="reauth_confirm",

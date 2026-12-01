@@ -109,6 +109,8 @@ async def test_already_configured(
     result = await hass.config_entries.flow.async_configure(result["flow_id"], USER_INPUT)
     assert result["type"] is FlowResultType.ABORT
     assert result["reason"] == "already_configured"
+    # The session opened by this refused attempt is signed out again.
+    assert any(call[1].path.endswith("/users/logout") for call in aioclient_mock.mock_calls)
 
 
 async def test_reauth(hass: HomeAssistant, aioclient_mock: AiohttpClientMocker, config_entry: MockConfigEntry) -> None:
@@ -150,3 +152,17 @@ async def test_reauth_wrong_account(
     assert result["type"] is FlowResultType.ABORT
     assert result["reason"] == "wrong_account"
     assert config_entry.data["token"] == TOKEN
+    logout = next(call for call in aioclient_mock.mock_calls if call[1].path.endswith("/users/logout"))
+    assert logout[3]["Authorization"] == f"Bearer {NEW_TOKEN}"  # the other account's session, not ours
+
+
+async def test_profile_name_failure_does_not_block_setup(
+    hass: HomeAssistant, aioclient_mock: AiohttpClientMocker
+) -> None:
+    aioclient_mock.get(f"{API}/openapi.json", json=SPEC)
+    aioclient_mock.post(f"{API}/compat/v2/users/login", json={"token": TOKEN, "userId": USER_ID, "email": EMAIL})
+    aioclient_mock.get(f"{API}/compat/v2/users/getMe", status=500)
+    result = await _start(hass)
+    result = await hass.config_entries.flow.async_configure(result["flow_id"], USER_INPUT)
+    assert result["type"] is FlowResultType.CREATE_ENTRY
+    assert result["title"] == "RecipeSage"

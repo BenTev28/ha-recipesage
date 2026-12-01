@@ -7,7 +7,7 @@ cd "$(dirname "$0")"
 if [[ "${1:-}" == "install" ]]; then
   cmd="npm install --no-audit --no-fund"
 else
-  cmd="npm ci --no-audit --no-fund && npm run lint && npm test && npm run build"
+  cmd="npm ci --no-audit --no-fund && npm run lint && npm run build && npm test"
 fi
 docker run --rm -v "$PWD:/src" -w /src/frontend -u "$(id -u):$(id -g)" -e HOME=/tmp \
   node:22-slim bash -c "$cmd"

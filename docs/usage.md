@@ -46,6 +46,7 @@ The integration adds the card to Home Assistant itself, so you don't need to add
 
 ## Troubleshooting
 
+- **The card isn't in the card picker, or a dashboard says "Custom element doesn't exist: recipesage-card":** your browser is still using a copy of Home Assistant's page from before the integration was added. Reload the page with **Ctrl+Shift+R** (Cmd+Shift+R on a Mac). If that doesn't help, clear the site data for your Home Assistant address in the browser's settings, or restart the companion app.
 - **"No RecipeSage API was found at this address":** check the address opens RecipeSage in a browser. For self-hosted instances behind a reverse proxy, make sure `/api` is passed through.
 - **Diagnostics:** **Settings → Devices & services → RecipeSage → ⋮ → Download diagnostics.** The download leaves out the token, email, address and account ID.
 - **Debug logs:** these never contain the session token or your password.

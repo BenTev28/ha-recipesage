@@ -6,12 +6,12 @@
  * Recipe, shopping list and meal plan views are added in later phases.
  */
 import { LitElement, css, html, nothing } from "lit";
-import { customElement, property, state } from "lit/decorators.js";
+import { property, state } from "lit/decorators.js";
 
-import "./recipesage-card-editor";
+import { RecipeSageCardEditor } from "./recipesage-card-editor";
+import { defineOnce, whenHomeAssistantReady } from "./define";
 import type { Account, HomeAssistant, RecipeSageCardConfig } from "./types";
 
-@customElement("recipesage-card")
 export class RecipeSageCard extends LitElement {
   @property({ attribute: false }) hass?: HomeAssistant;
   @state() private config?: RecipeSageCardConfig;
@@ -117,6 +117,11 @@ declare global {
     "recipesage-card": RecipeSageCard;
   }
 }
+
+void whenHomeAssistantReady().then(() => {
+  defineOnce("recipesage-card-editor", RecipeSageCardEditor);
+  defineOnce("recipesage-card", RecipeSageCard);
+});
 
 window.customCards = window.customCards ?? [];
 if (!window.customCards.some((card) => card.type === "recipesage-card")) {

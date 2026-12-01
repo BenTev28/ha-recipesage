@@ -1,12 +1,11 @@
 /** Visual editor for the RecipeSage card. */
 import { LitElement, html } from "lit";
-import { customElement, property, state } from "lit/decorators.js";
+import { property, state } from "lit/decorators.js";
 
 import type { HomeAssistant, RecipeSageCardConfig } from "./types";
 
 const SCHEMA = [{ name: "title", selector: { text: {} } }];
 
-@customElement("recipesage-card-editor")
 export class RecipeSageCardEditor extends LitElement {
   @property({ attribute: false }) hass?: HomeAssistant;
   @state() private config?: RecipeSageCardConfig;

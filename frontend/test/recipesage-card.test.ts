@@ -17,6 +17,7 @@ function fakeHass(result: Account[] | Error): HomeAssistant & { calls: unknown[]
 }
 
 async function mount(hass: HomeAssistant): Promise<RecipeSageCard> {
+  await customElements.whenDefined("recipesage-card");
   const card = document.createElement("recipesage-card");
   card.setConfig({ type: "custom:recipesage-card" });
   card.hass = hass;

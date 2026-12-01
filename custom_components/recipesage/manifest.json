@@ -1,14 +1,21 @@
 {
   "domain": "recipesage",
   "name": "RecipeSage",
+  "after_dependencies": [
+    "frontend"
+  ],
   "codeowners": [
     "@BenTev28"
   ],
-  "config_flow": false,
+  "config_flow": true,
+  "dependencies": [
+    "http",
+    "websocket_api"
+  ],
   "documentation": "https://github.com/BenTev28/ha-recipesage",
   "integration_type": "service",
   "iot_class": "local_polling",
   "issue_tracker": "https://github.com/BenTev28/ha-recipesage/issues",
   "requirements": [],
-  "version": "0.1.0b0"
+  "version": "0.1.0b1"
 }

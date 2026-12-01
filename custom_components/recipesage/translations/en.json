@@ -1,1 +1,40 @@
-{}
+{
+  "config": {
+    "step": {
+      "user": {
+        "title": "Connect to RecipeSage",
+        "description": "Sign in to your RecipeSage account. Your password is used once to start a session and is not stored.",
+        "data": {
+          "url": "RecipeSage address",
+          "email": "Email",
+          "password": "Password",
+          "verify_ssl": "Verify SSL certificate"
+        },
+        "data_description": {
+          "url": "The address you open RecipeSage at, such as {example_url}, or {hosted_url} for the hosted service.",
+          "verify_ssl": "Turn off only if your instance uses a self-signed certificate."
+        }
+      },
+      "reauth_confirm": {
+        "title": "Sign in to RecipeSage again",
+        "description": "The session for {account} has ended. Enter the password to start a new one. It is not stored.",
+        "data": {
+          "password": "Password"
+        }
+      }
+    },
+    "error": {
+      "cannot_connect": "Could not reach the server. Check the address and that the server is running.",
+      "not_recipesage": "No RecipeSage API was found at this address.",
+      "invalid_auth": "The email or password is wrong.",
+      "no_password": "This account signs in with Google or Apple and has no password. Set a password in RecipeSage's settings, then try again.",
+      "rate_limited": "RecipeSage is limiting sign-in attempts. Wait a few minutes, then try again.",
+      "unknown": "Unexpected error. Check the Home Assistant log for details."
+    },
+    "abort": {
+      "already_configured": "This RecipeSage account is already set up.",
+      "reauth_successful": "Signed in again.",
+      "wrong_account": "That password signed in to a different account. Sign in as the same account that was set up."
+    }
+  }
+}

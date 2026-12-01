@@ -1,6 +1,6 @@
 # Architecture
 
-This is the design for the features in [REQUIREMENTS.md](REQUIREMENTS.md). Nothing below is built yet, so treat it as the target. Each part lands in the phase noted next to it. Decisions with lasting consequences are recorded in [decisions/](decisions/).
+This is the design for the features in [REQUIREMENTS.md](REQUIREMENTS.md). Phase 1 is built: the API client, config flow, session coordinator, diagnostics and the card shell. Everything else is still the target, and each part lands in the phase noted next to it. Decisions with lasting consequences are recorded in [decisions/](decisions/).
 
 ## Ground rules
 
@@ -103,6 +103,7 @@ A custom Lovelace card ([0005](decisions/0005-card-delivery.md)):
 - Source is in `frontend/`. It builds to `custom_components/recipesage/www/recipesage-card.js`, and the integration serves that file itself.
 - It talks only to the integration's `recipesage/...` websocket commands, never to RecipeSage directly. Those commands go through the same permission checks and write gateway as everything else.
 - It uses Home Assistant's theme variables and no RecipeSage branding.
+- There is one card type. Each card picks a `view` (recipes, shopping list or meal plan) in the card editor. Add one card per view to put, say, a meal plan next to a shopping list.
 
 ### Automations (phases 3–5)
 

@@ -23,10 +23,11 @@ You need Docker. The test script runs everything in a Python 3.14 container:
 docker run --rm -v "$PWD:/github/workspace" ghcr.io/home-assistant/hassfest
 ```
 
-The Lovelace card (once `frontend/` exists) needs Node:
+The Lovelace card's source is in `frontend/` (TypeScript and Lit). Build and test it in a Node container:
 
 ```bash
-cd frontend && npm ci && npm run build && npm test
+./scripts_frontend.sh           # npm ci, lint, tests, build
+./scripts_frontend.sh install   # after changing frontend/package.json
 ```
 
 Commit the rebuilt `custom_components/recipesage/www/recipesage-card.js` with any card change; CI checks that it matches the source.

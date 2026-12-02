@@ -247,8 +247,11 @@ export class RecipeSageMealPlanView extends LitElement {
 
   /** Change some of an item's fields; unchanged ones aren't sent. */
   updateItem(item: MealItem, changes: Partial<Pick<MealItem, "date" | "meal" | "title" | "notes">>): Promise<boolean> {
+    const same = (key: string, value: string) =>
+      // Items can spell a meal differently from the plan ("dinner" vs "Dinner"); that isn't a move.
+      key === "meal" ? value.toLowerCase() === item.meal.toLowerCase() : value === item[key as keyof MealItem];
     const changed = Object.fromEntries(
-      Object.entries(changes).filter(([key, value]) => value !== undefined && value !== item[key as keyof MealItem]),
+      Object.entries(changes).filter(([key, value]) => value !== undefined && !same(key, value)),
     );
     if (Object.keys(changed).length === 0) return Promise.resolve(true);
     const moved = "date" in changed || "meal" in changed;
@@ -577,6 +580,12 @@ export class RecipeSageMealPlanView extends LitElement {
     small {
       color: var(--secondary-text-color);
       font-size: 0.8em;
+      /* Long notes would stretch the day; the editor shows them in full. */
+      display: -webkit-box;
+      -webkit-box-orient: vertical;
+      -webkit-line-clamp: 3;
+      line-clamp: 3;
+      overflow: hidden;
     }
     form {
       display: flex;

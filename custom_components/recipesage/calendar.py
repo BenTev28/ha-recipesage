@@ -167,7 +167,8 @@ class MealPlanCalendar(CoordinatorEntity[MealPlanCoordinator], CalendarEntity):
             changes["date"] = date.isoformat()
         if meal is not None:
             meal = self.coordinator.check_meal(self.plan_id, meal)
-            if meal != current.meal:
+            # Items can spell a meal differently from the plan ("dinner" vs "Dinner"); that isn't a move.
+            if meal.casefold() != current.meal.casefold():
                 changes["meal"] = meal
         if title is not None and title != current.title:
             changes["title"] = title

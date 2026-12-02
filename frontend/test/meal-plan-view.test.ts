@@ -218,6 +218,19 @@ describe("meal plan view", () => {
     });
   });
 
+  it("doesn't treat a meal's letter case as a move", async () => {
+    const { view, calls } = await mount(ITEMS);
+    await view.updateItem(ITEMS[2], { title: "Green salad", meal: "Dinner" });
+    expect(last(calls)).toEqual({
+      type: "recipesage/meal_plan/update",
+      entry_id: "e1",
+      plan_id: "P",
+      item_id: "3",
+      updated_at: "t-3",
+      title: "Green salad",
+    });
+  });
+
   it("removes an item", async () => {
     const { calls, root } = await mount(ITEMS);
     (root.querySelector('button[aria-label="Remove Porridge"]') as HTMLButtonElement).click();

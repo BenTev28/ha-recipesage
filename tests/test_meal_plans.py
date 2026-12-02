@@ -252,6 +252,20 @@ async def test_nothing_to_change(hass: HomeAssistant, loaded, fake: FakeLists) -
     assert len(fake.writes) == writes
 
 
+async def test_meal_spelling_alone_is_not_a_change(
+    hass: HomeAssistant, fake: FakeLists, config_entry: MockConfigEntry
+) -> None:
+    # A plan with its own meals ("Dinner") can hold items saved as "dinner".
+    fake.meal_options = "Breakfast\nDinner"
+    config_entry.add_to_hass(hass)
+    await hass.config_entries.async_setup(config_entry.entry_id)
+    await hass.async_block_till_done()
+    salad = ids(fake)["Salad"]
+    await call(hass, "update_meal_plan_item", {"item": "Salad", "meal": "Dinner", "title": "Green salad"})
+    assert (fake.meals[salad]["meal"], fake.meals[salad]["title"]) == ("dinner", "Green salad")
+    assert await call(hass, "update_meal_plan_item", {"item": salad, "meal": "DINNER"}) == {"journal_id": None}
+
+
 async def test_reorder_is_kept_in_home_assistant(
     hass: HomeAssistant, loaded, fake: FakeLists, hass_storage: dict
 ) -> None:

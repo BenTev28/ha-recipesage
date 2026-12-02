@@ -6,7 +6,7 @@ Read [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) before changing anything struc
 
 ## Branches and pull requests
 
-- `main` is always releasable and is protected: every change goes through a pull request, with no direct pushes. CI (tests, lint, hassfest, HACS validation) must pass, and a code owner must approve, before a change merges.
+- `main` is always releasable and is protected by the "Protect main" ruleset: every change goes through a pull request, with no direct pushes, force-pushes or deletion. CI (tests, lint, hassfest, HACS validation) must pass, and a code owner must approve, before a change merges. Repository admins can bypass the approval, but only when merging a pull request; that's how the sole code owner merges their own work.
 - Work on a branch and open a pull request against `main`:
   - fork the repo if you aren't a collaborator
   - name branches `fix/…`, `feat/…` or `docs/…`

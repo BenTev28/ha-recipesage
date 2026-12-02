@@ -14,7 +14,7 @@ Status: phases 1 (connection, card shell), 2 (read-only recipe book), 3 (write g
 
 ## Workflow
 
-- Every change reaches `main` through a pull request, never a direct push. Work on a branch, commit as you go with clear messages, push the branch, and open a PR. `main` is protected: the required CI checks (`tests`, `lint`, `hassfest`, `hacs`) must pass and a code owner must approve. Don't merge with `--admin` (bypassing review) unless the user says so for that PR.
+- Every change reaches `main` through a pull request, never a direct push. Work on a branch, commit as you go with clear messages, push the branch, and open a PR. `main` is protected by the "Protect main" ruleset: the required CI checks (`tests`, `lint`, `hassfest`, `hacs`) must pass and a code owner must approve. Admins can bypass only when merging a PR; the owner admin-merges their own PRs, since they can't approve them. Don't merge with `--admin` (bypassing review) unless the user says so for that PR.
 - Record significant design decisions in `docs/decisions/NNNN-title.md`.
 - Contributor-facing rules are in `CONTRIBUTING.md`; keep them consistent with this file.
 - Docs layout: the README is a short front page (HACS renders it). User reference goes in `docs/usage.md`, design in `docs/ARCHITECTURE.md`.

@@ -20,10 +20,12 @@ from .const import (
     DEFAULT_AUDIT_MAX_ENTRIES,
     DEFAULT_AUDIT_RETENTION_DAYS,
     DOMAIN,
+    KIND_MEAL_PLAN,
     KIND_SHOPPING_LIST,
 )
 from .coordinator import RecipeBookCoordinator, RecipeSageConfigEntry, RecipeSageCoordinator, RecipeSageRuntime
 from .gateway import EchoTracker, WriteGateway
+from .meal_plans import MealPlanCoordinator
 from .realtime import RealtimeListener
 from .services import async_register_services
 from .shopping import ShoppingListCoordinator
@@ -33,7 +35,8 @@ _LOGGER = logging.getLogger(__name__)
 
 CONFIG_SCHEMA = cv.config_entry_only_config_schema(DOMAIN)
 SHOPPING_LISTS_PATH = "/compat/v2/shoppingLists/getShoppingLists"
-PLATFORMS = [Platform.SELECT, Platform.TODO]
+MEAL_PLANS_PATH = "/compat/v2/mealPlans/getMealPlans"
+PLATFORMS = [Platform.CALENDAR, Platform.SELECT, Platform.TODO]
 
 
 async def async_setup(hass: HomeAssistant, config: ConfigType) -> bool:
@@ -98,6 +101,14 @@ async def async_setup_entry(hass: HomeAssistant, entry: RecipeSageConfigEntry) -
         entry.runtime_data.shopping = shopping
     else:
         _LOGGER.warning("This RecipeSage server has no shopping list API; shopping lists are turned off")
+    if session.supports(MEAL_PLANS_PATH):
+        meal_plans = MealPlanCoordinator(hass, entry, client)
+        await meal_plans.async_setup()
+        await meal_plans.async_config_entry_first_refresh()
+        gateway.register_sync(KIND_MEAL_PLAN, meal_plans)
+        entry.runtime_data.meal_plans = meal_plans
+    else:
+        _LOGGER.warning("This RecipeSage server has no meal plan API; meal plans are turned off")
     realtime.start()
     entry.async_on_unload(realtime.stop)
     entry.async_on_unload(entry.add_update_listener(_async_options_updated))
@@ -121,9 +132,10 @@ async def async_remove_entry(hass: HomeAssistant, entry: RecipeSageConfigEntry) 
         await _client(hass, entry).logout()
     except RecipeSageError as err:
         _LOGGER.debug("Could not end the RecipeSage session on removal: %s", err)
-    # The audit journal and HA-only list order belong to this account; remove them with it.
+    # The audit journal and HA-only item order belong to this account; remove them with it.
     await _journal(hass, entry).async_remove()
     await ShoppingListCoordinator(hass, entry, _client(hass, entry)).async_remove_store()
+    await MealPlanCoordinator(hass, entry, _client(hass, entry)).async_remove_store()
     if not [e for e in hass.config_entries.async_entries(DOMAIN) if e.entry_id != entry.entry_id]:
         # The last account is gone: dashboards no longer need the card.
         await async_remove_card(hass)

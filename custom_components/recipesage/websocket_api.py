@@ -7,6 +7,7 @@ RecipeSage profile name. Changes go through the write gateway like everything el
 
 from __future__ import annotations
 
+from datetime import date
 from typing import Any
 
 from homeassistant.components import websocket_api
@@ -16,9 +17,11 @@ from homeassistant.exceptions import HomeAssistantError, ServiceValidationError
 import voluptuous as vol
 
 from .api import RecipeSageError
-from .const import DOMAIN, KIND_SHOPPING_LIST
+from .const import DOMAIN, KIND_MEAL_PLAN, KIND_SHOPPING_LIST
 from .coordinator import RecipeSageConfigEntry
-from .models import ShoppingListItem
+from .gateway import meal_plan_window
+from .meal_plans import meal_label
+from .models import MealPlanItem, ShoppingListItem
 from .services import loaded_entry, present_journal
 from .shopping import display_category
 
@@ -39,6 +42,12 @@ def async_register_websocket_commands(hass: HomeAssistant) -> None:
     websocket_api.async_register_command(hass, ws_shopping_add)
     websocket_api.async_register_command(hass, ws_shopping_update)
     websocket_api.async_register_command(hass, ws_shopping_delete)
+    websocket_api.async_register_command(hass, ws_meal_plans)
+    websocket_api.async_register_command(hass, ws_meal_plan_subscribe)
+    websocket_api.async_register_command(hass, ws_meal_plan_add)
+    websocket_api.async_register_command(hass, ws_meal_plan_update)
+    websocket_api.async_register_command(hass, ws_meal_plan_delete)
+    websocket_api.async_register_command(hass, ws_meal_plan_reorder)
 
 
 def _entry(
@@ -194,7 +203,7 @@ def ws_shopping_lists(hass: HomeAssistant, connection: websocket_api.ActiveConne
     for entry in hass.config_entries.async_entries(DOMAIN):
         if entry.state is not ConfigEntryState.LOADED or entry.runtime_data.shopping is None:
             continue
-        for lst in entry.runtime_data.shopping.data.lists.values():
+        for lst in entry.runtime_data.shopping.data.containers.values():
             result.append({"entry_id": entry.entry_id, "account": entry.title, "list_id": lst.id, "title": lst.title})
     connection.send_result(msg["id"], result)
 
@@ -205,7 +214,7 @@ def _shopping(
     if (entry := _entry(hass, connection, msg)) is None:
         return None
     coordinator = entry.runtime_data.shopping
-    if coordinator is None or msg["list_id"] not in coordinator.data.lists:
+    if coordinator is None or msg["list_id"] not in coordinator.data.containers:
         connection.send_error(msg["id"], websocket_api.ERR_NOT_FOUND, "Shopping list not found for this account")
         return None
     return entry
@@ -314,3 +323,218 @@ async def ws_shopping_delete(
             KIND_SHOPPING_LIST, msg["list_id"], list(msg["items"]), ctx, msg["items"]
         ),
     )
+
+
+# Meal plans (phase 5)
+
+DATE = vol.All(str, vol.Match(r"^\d{4}-\d{2}-\d{2}$"), lambda v: date.fromisoformat(v).isoformat())
+MEAL = vol.All(str, vol.Length(min=1, max=254))
+TITLE = vol.All(str, vol.Length(min=1, max=254))
+NOTES = vol.All(str, vol.Length(max=10000))
+
+
+def _meal_item(entry: RecipeSageConfigEntry, item: MealPlanItem) -> dict[str, Any]:
+    return {
+        "id": item.id,
+        "title": item.title,
+        "date": item.date,
+        "meal": item.meal,
+        "recipe_id": item.recipe_id,
+        "recipe_title": item.recipe_title,
+        "notes": item.notes,
+        "created_by": item.created_by,
+        "last_edited_by": entry.runtime_data.journal.last_editor(item.id),
+        "updated_at": item.updated_at,
+    }
+
+
+@websocket_api.websocket_command({vol.Required("type"): f"{DOMAIN}/meal_plan/plans"})
+@callback
+def ws_meal_plans(hass: HomeAssistant, connection: websocket_api.ActiveConnection, msg: dict[str, Any]) -> None:
+    """Every meal plan of every loaded account. A plan shared between accounts appears once per account."""
+    result = []
+    for entry in hass.config_entries.async_entries(DOMAIN):
+        if entry.state is not ConfigEntryState.LOADED or entry.runtime_data.meal_plans is None:
+            continue
+        for plan in entry.runtime_data.meal_plans.data.containers.values():
+            result.append(
+                {
+                    "entry_id": entry.entry_id,
+                    "account": entry.title,
+                    "plan_id": plan.id,
+                    "title": plan.title,
+                    "meals": [{"value": m, "label": meal_label(m)} for m in plan.meal_options],
+                }
+            )
+    connection.send_result(msg["id"], result)
+
+
+def _meal_plan(
+    hass: HomeAssistant, connection: websocket_api.ActiveConnection, msg: dict[str, Any]
+) -> RecipeSageConfigEntry | None:
+    if (entry := _entry(hass, connection, msg)) is None:
+        return None
+    coordinator = entry.runtime_data.meal_plans
+    if coordinator is None or msg["plan_id"] not in coordinator.data.containers:
+        connection.send_error(msg["id"], websocket_api.ERR_NOT_FOUND, "Meal plan not found for this account")
+        return None
+    return entry
+
+
+@websocket_api.websocket_command(
+    {
+        vol.Required("type"): f"{DOMAIN}/meal_plan/subscribe",
+        vol.Optional("entry_id"): str,
+        vol.Required("plan_id"): str,
+        vol.Required("start"): DATE,
+        vol.Required("end"): DATE,
+    }
+)
+@callback
+def ws_meal_plan_subscribe(
+    hass: HomeAssistant, connection: websocket_api.ActiveConnection, msg: dict[str, Any]
+) -> None:
+    """Items between `start` and `end` (inclusive) now, and again whenever they change.
+
+    Also says which dates the integration mirrors (`window`); the card doesn't go outside it.
+    """
+    if (entry := _meal_plan(hass, connection, msg)) is None:
+        return
+    coordinator = entry.runtime_data.meal_plans
+    assert coordinator is not None
+    plan_id = msg["plan_id"]
+
+    @callback
+    def send() -> None:
+        first, last = meal_plan_window()
+        items = [_meal_item(entry, i) for i in coordinator.ordered_items(plan_id, msg["start"], msg["end"])]
+        connection.send_message(
+            websocket_api.event_message(
+                msg["id"], {"items": items, "window": {"start": first.isoformat(), "end": last.isoformat()}}
+            )
+        )
+
+    connection.subscriptions[msg["id"]] = coordinator.async_add_listener(send)
+    connection.send_result(msg["id"])
+    send()
+
+
+@websocket_api.websocket_command(
+    {
+        vol.Required("type"): f"{DOMAIN}/meal_plan/add",
+        vol.Optional("entry_id"): str,
+        vol.Required("plan_id"): str,
+        vol.Required("date"): DATE,
+        vol.Required("meal"): MEAL,
+        vol.Required("title"): TITLE,
+        vol.Optional("recipe_id"): vol.Any(None, str),
+        vol.Optional("notes"): NOTES,
+    }
+)
+@websocket_api.async_response
+async def ws_meal_plan_add(
+    hass: HomeAssistant, connection: websocket_api.ActiveConnection, msg: dict[str, Any]
+) -> None:
+    if (entry := _meal_plan(hass, connection, msg)) is None:
+        return
+    runtime = entry.runtime_data
+    assert runtime.meal_plans is not None
+
+    async def write(ctx: Context) -> dict[str, Any]:
+        meal = runtime.meal_plans.check_meal(msg["plan_id"], msg["meal"])
+        item = {
+            "title": msg["title"],
+            "date": msg["date"],
+            "meal": meal,
+            "recipe_id": msg.get("recipe_id"),
+            "notes": msg.get("notes", ""),
+        }
+        return await runtime.gateway.async_add(KIND_MEAL_PLAN, msg["plan_id"], [item], ctx)
+
+    await _write(connection, msg, write)
+
+
+@websocket_api.websocket_command(
+    {
+        vol.Required("type"): f"{DOMAIN}/meal_plan/update",
+        vol.Optional("entry_id"): str,
+        vol.Required("plan_id"): str,
+        vol.Required("item_id"): str,
+        vol.Required("updated_at"): str,
+        vol.Optional("date"): DATE,
+        vol.Optional("meal"): MEAL,
+        vol.Optional("title"): TITLE,
+        vol.Optional("notes"): NOTES,
+    }
+)
+@websocket_api.async_response
+async def ws_meal_plan_update(
+    hass: HomeAssistant, connection: websocket_api.ActiveConnection, msg: dict[str, Any]
+) -> None:
+    """Move or edit one item. `updated_at` is the version the card showed, for the conflict check."""
+    if (entry := _meal_plan(hass, connection, msg)) is None:
+        return
+    runtime = entry.runtime_data
+    assert runtime.meal_plans is not None
+
+    async def write(ctx: Context) -> dict[str, Any]:
+        changes = {k: msg[k] for k in ("date", "title", "notes") if k in msg}
+        if "meal" in msg:
+            changes["meal"] = runtime.meal_plans.check_meal(msg["plan_id"], msg["meal"])
+        return await runtime.gateway.async_update(
+            KIND_MEAL_PLAN, msg["plan_id"], {msg["item_id"]: changes}, ctx, {msg["item_id"]: msg["updated_at"]}
+        )
+
+    await _write(connection, msg, write)
+
+
+@websocket_api.websocket_command(
+    {
+        vol.Required("type"): f"{DOMAIN}/meal_plan/delete",
+        vol.Optional("entry_id"): str,
+        vol.Required("plan_id"): str,
+        vol.Required("items"): {str: str},
+    }
+)
+@websocket_api.async_response
+async def ws_meal_plan_delete(
+    hass: HomeAssistant, connection: websocket_api.ActiveConnection, msg: dict[str, Any]
+) -> None:
+    """Remove items. `items` maps item ID to the `updated_at` the card showed."""
+    if (entry := _meal_plan(hass, connection, msg)) is None:
+        return
+    await _write(
+        connection,
+        msg,
+        lambda ctx: entry.runtime_data.gateway.async_delete(
+            KIND_MEAL_PLAN, msg["plan_id"], list(msg["items"]), ctx, msg["items"]
+        ),
+    )
+
+
+@websocket_api.websocket_command(
+    {
+        vol.Required("type"): f"{DOMAIN}/meal_plan/reorder",
+        vol.Optional("entry_id"): str,
+        vol.Required("plan_id"): str,
+        vol.Required("date"): DATE,
+        vol.Required("meal"): MEAL,
+        vol.Required("item_ids"): [str],
+    }
+)
+@websocket_api.async_response
+async def ws_meal_plan_reorder(
+    hass: HomeAssistant, connection: websocket_api.ActiveConnection, msg: dict[str, Any]
+) -> None:
+    """Order items within one day and meal. Kept in Home Assistant only, and not in the change history."""
+    if (entry := _meal_plan(hass, connection, msg)) is None:
+        return
+    runtime = entry.runtime_data
+    assert runtime.meal_plans is not None
+
+    async def write(ctx: Context) -> dict[str, Any]:
+        await runtime.gateway.async_check_allowed(KIND_MEAL_PLAN, ctx)
+        runtime.meal_plans.reorder(msg["plan_id"], msg["date"], msg["meal"], msg["item_ids"])
+        return {"journal_id": None}
+
+    await _write(connection, msg, write)

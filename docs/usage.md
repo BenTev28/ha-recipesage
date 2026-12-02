@@ -1,6 +1,6 @@
 # Using the RecipeSage integration
 
-> **Beta.** The integration connects your RecipeSage account, shows your recipe book (read-only), and lets you use and change your shopping lists. Meal plans arrive in the next release (see [ARCHITECTURE.md](ARCHITECTURE.md)).
+> **Beta.** The integration connects your RecipeSage account, shows your recipe book (read-only), and lets you use and change your shopping lists and meal plans.
 
 ## Install
 
@@ -102,6 +102,51 @@ data:
       category: Produce
 ```
 
+## Meal plans
+
+Each meal plan the account can see, its own or one shared with it, becomes a **calendar** entity (for example `calendar.my_account_dinners`). Every item is an all-day event titled with its meal, such as "Dinner: Lentil soup". The event description shows the item's notes, its recipe, who added it in RecipeSage, and who last changed it in Home Assistant.
+
+- **The calendar is read-only.** Home Assistant's calendar panel doesn't tell integrations which user is making a change, so the integration couldn't check [who can make changes](#who-can-make-changes) or record it in the [change history](#change-history-and-undo). Change meal plans with [the card](#the-card) or the services below instead.
+- **Which dates:** the integration keeps items from about six months back to a year ahead. The calendar fetches older or later dates from RecipeSage when you look at them.
+- **Order within a meal** (from the card or `reorder_meal_plan_items`) is kept only in Home Assistant. RecipeSage sorts a day by meal only. Reordering isn't in the change history and can't be undone. Items never reordered sort by title.
+- **Live updates:** changes made in RecipeSage's apps show up within seconds and fire a `recipesage_meal_plan_changed` event with `origin: external`.
+- Meal plans themselves can't be created or deleted from Home Assistant.
+
+### Meal plan services
+
+These target a meal plan's calendar entity. Each change (except reordering) returns its `journal_id`, which you can pass to `recipesage.undo`.
+
+| Action | Does |
+|---|---|
+| `recipesage.add_meal_plan_item` | Adds an item on `date` at `meal`: a `recipe` (one of your recipes, by title or ID), a `title`, or both, with optional `notes`. Without a title, the recipe's title is used. Also returns the new item's ID. |
+| `recipesage.update_meal_plan_item` | Changes one `item`: moves it to another `date` or `meal`, or changes its `title` or `notes`. Only what you give changes. |
+| `recipesage.delete_meal_plan_items` | Removes `items`. Give `date` to only remove items on that day. |
+| `recipesage.reorder_meal_plan_items` | Puts `items` first, in that order, within one `date` and `meal`. Others in that meal follow. |
+
+- **Meals** must be one of the plan's meals, in any letter case. The calendar's `meals` attribute lists them: by default breakfast, lunch, dinner, snacks and other.
+- **Items** are named by title (any letter case) or ID. The same title can be on several days, so a title picks the nearest upcoming item, today or later, then the most recent past one. To pick another, give `item_date` (when updating) or `date` (when removing).
+- **Recipes** named by title must be unique in your recipe book. If two recipes share a title, use the ID.
+
+```yaml
+action: recipesage.add_meal_plan_item
+target:
+  entity_id: calendar.my_account_dinners
+data:
+  date: "2026-12-04"
+  meal: dinner
+  recipe: Lentil soup
+```
+
+```yaml
+action: recipesage.update_meal_plan_item
+target:
+  entity_id: calendar.my_account_dinners
+data:
+  item: Leftovers
+  date: "2026-12-05"
+  meal: lunch
+```
+
 ## Who can make changes
 
 Shopping list and meal plan changes made through Home Assistant are limited to the users you choose. Set this in **Settings → Devices & services → RecipeSage → Configure → Who can make changes**:
@@ -141,7 +186,7 @@ When a shopping list or meal plan changes, the integration fires `recipesage_sho
 | `changed` | Items with `before` and `after` fields |
 | `journal_id` | The change history entry (for changes made through Home Assistant) |
 
-The integration keeps a live connection to RecipeSage, so changes made elsewhere are noticed within seconds. Shopping lists fire external-change events now; meal plans start with their release.
+The integration keeps a live connection to RecipeSage, so changes made elsewhere are noticed within seconds. Both shopping lists and meal plans fire external-change events.
 
 ## Conflicts and last-write-wins
 
@@ -163,6 +208,7 @@ Each card shows one **view**, chosen in the card editor. Add one card per view t
 | Connected accounts (default) | Each account and whether it's working | Title |
 | Recipes | Your recipes, or a friend's shared ones. Filter by label, search titles, and open a recipe to read its ingredients and directions. | Title, account, a label to start filtered to |
 | Shopping list | One list, grouped by category. Check items off, rename (✎ or double-click), remove, add, and "Remove checked". After each change an **Undo** button shows for a few seconds. If the list is shared with more than one connected account, an **Acting as** picker chooses which account makes the change. | Title, which list, show checked items |
+| Meal plan | Several days of one plan, grouped by meal, with ‹ › to page and **Today** to come back. Add with **+** (type a recipe's title to link it, or any dish). Drag an item to another day or meal, or onto another item in the same meal to put it before that one. ↑ ↓ also reorder. ✎ (or double-click) edits the title, date, meal and notes; × removes. **Undo** and **Acting as** work as in the shopping list. Dragging needs a mouse; on touch screens, use ✎ and ↑ ↓. | Title, which plan, days to show (default 7), start at the beginning of the week or today |
 
 In YAML:
 
@@ -174,7 +220,9 @@ entry_id: <config entry id>  # optional if only one account is set up
 label: Dinner         # optional
 ```
 
-Recipes are read-only: they can't be added, edited or deleted from Home Assistant. Shopping list changes made in the card run as the Home Assistant user viewing it, so that user's permissions apply.
+The meal plan view starts its week on the first weekday set in your Home Assistant profile, or Monday.
+
+Recipes are read-only: they can't be added, edited or deleted from Home Assistant. Shopping list and meal plan changes made in the card run as the Home Assistant user viewing it, so that user's permissions apply.
 
 ## Troubleshooting
 

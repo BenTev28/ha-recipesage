@@ -18,7 +18,7 @@ import asyncio
 from collections.abc import Awaitable, Callable
 import contextlib
 from dataclasses import dataclass
-from datetime import timedelta
+from datetime import date, timedelta
 import logging
 import time
 from typing import Any, Protocol
@@ -52,6 +52,12 @@ ECHO_TTL = 300  # seconds a reference is remembered for recognising our own real
 # Meal plan items are fetched by date range. Writes look this far around today.
 MEAL_PLAN_PAST = timedelta(days=180)
 MEAL_PLAN_FUTURE = timedelta(days=400)
+
+
+def meal_plan_window(today: date | None = None) -> tuple[date, date]:
+    """The dates (inclusive) the integration reads and writes meal plan items in (decision 0003)."""
+    today = today or dt_util.now().date()
+    return today - MEAL_PLAN_PAST, today + MEAL_PLAN_FUTURE
 
 
 class Conflict(HomeAssistantError):
@@ -155,10 +161,8 @@ class WriteGateway:
         self._sync: dict[str, SyncTarget] = {}
 
     async def _fetch_meal_plan_items(self, plan_id: str) -> list[Any]:
-        today = dt_util.now().date()
-        return await self._client.get_meal_plan_items(
-            plan_id, (today - MEAL_PLAN_PAST).isoformat(), (today + MEAL_PLAN_FUTURE).isoformat()
-        )
+        start, end = meal_plan_window()
+        return await self._client.get_meal_plan_items(plan_id, start.isoformat(), end.isoformat())
 
     # Public operations
 
@@ -195,6 +199,11 @@ class WriteGateway:
     ) -> dict[str, Any]:
         result = await self._write(kind, container_id, ACTION_DELETE, context, item_ids=item_ids, expected=expected)
         return {"journal_id": result["journal"]["id"]}
+
+    async def async_check_allowed(self, kind: str, context: Context | None) -> None:
+        """Raise unless the caller may change this kind of list (for HA-only changes, such as reordering)."""
+        if not await async_is_allowed(self._hass, self._entry, context.user_id if context else None, kind):
+            raise NotAllowed(kind)
 
     async def async_undo(self, journal_id: str | None, context: Context | None) -> dict[str, Any]:
         """Undo one journaled change (or the caller's last one). Returns the new journal entry."""
@@ -255,23 +264,26 @@ class WriteGateway:
                 self._journal.add(**record, result=RESULT_FAILED, before=plan["before"], after={}, reference=reference)
                 raise self._failed(err) from err
 
-            # 4. Refetch for new IDs and the after-state, and hand it to the coordinator
-            # so entities update at once and the change isn't mistaken for an outside one.
+            # 4. Refetch for new IDs and the after-state.
             fetched = await self._call(kind.fetch, container_id)
             after_items = {item.id: item for item in fetched}
+            created_ids = self._match_created(before_items, after_items, plan["created_titles"])
+            touched = set(plan["touched"]) | set(created_ids)
+            before = plan["before"]
+            after = {
+                i: {**after_items[i].fields(), "updated_at": after_items[i].updated_at}
+                for i in touched
+                if i in after_items
+            }
+
+            # 5. Journal, then hand the items to the coordinator, so entities and the card
+            # update at once (already knowing who made the change) and it isn't mistaken
+            # for an outside change. Then the event.
+            journal = self._journal.add(
+                **record, result=RESULT_DONE, before=before, after=after, fields=plan["fields"], reference=reference
+            )
             if sync:
                 sync.apply(container_id, fetched)
-        created_ids = self._match_created(before_items, after_items, plan["created_titles"])
-        touched = set(plan["touched"]) | set(created_ids)
-        before = plan["before"]
-        after = {
-            i: {**after_items[i].fields(), "updated_at": after_items[i].updated_at} for i in touched if i in after_items
-        }
-
-        # 5. Journal and event.
-        journal = self._journal.add(
-            **record, result=RESULT_DONE, before=before, after=after, fields=plan["fields"], reference=reference
-        )
         self._hass.bus.async_fire(
             kind.event,
             {

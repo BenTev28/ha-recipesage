@@ -1,9 +1,10 @@
-"""Services. Phase 2 adds read-only recipe lookups that return data to the caller."""
+"""Services: recipe lookups (read-only), undo and the change history, and changes to shopping lists and meal plans."""
 
 from __future__ import annotations
 
 from typing import Any
 
+from homeassistant.components.calendar import DOMAIN as CALENDAR_DOMAIN
 from homeassistant.components.todo import DOMAIN as TODO_DOMAIN
 from homeassistant.config_entries import ConfigEntryState
 from homeassistant.const import ATTR_CONFIG_ENTRY_ID, ATTR_ENTITY_ID
@@ -82,6 +83,50 @@ SHOPPING_ENTITY_SERVICES: list[tuple[str, str, dict[Any, Any]]] = [
         {
             vol.Optional("items"): vol.All(cv.ensure_list, [cv.string]),
             vol.Optional("checked", default=False): cv.boolean,
+        },
+    ),
+]
+
+
+MEAL = vol.All(cv.string, vol.Length(min=1, max=254))
+TITLE = vol.All(cv.string, vol.Length(min=1, max=254))
+NOTES = vol.All(cv.string, vol.Length(max=10000))
+MEAL_PLAN_ENTITY_SERVICES: list[tuple[str, str, dict[Any, Any]]] = [
+    (
+        "add_meal_plan_item",
+        "async_service_add_item",
+        {
+            vol.Required("date"): cv.date,
+            vol.Required("meal"): MEAL,
+            vol.Optional("recipe"): cv.string,
+            vol.Optional("title"): TITLE,
+            vol.Optional("notes"): NOTES,
+        },
+    ),
+    (
+        "update_meal_plan_item",
+        "async_service_update_item",
+        {
+            vol.Required("item"): cv.string,
+            vol.Optional("item_date"): cv.date,
+            vol.Optional("date"): cv.date,
+            vol.Optional("meal"): MEAL,
+            vol.Optional("title"): TITLE,
+            vol.Optional("notes"): NOTES,
+        },
+    ),
+    (
+        "delete_meal_plan_items",
+        "async_service_delete_items",
+        {vol.Required("items"): vol.All(cv.ensure_list, [cv.string]), vol.Optional("date"): cv.date},
+    ),
+    (
+        "reorder_meal_plan_items",
+        "async_service_reorder_items",
+        {
+            vol.Required("date"): cv.date,
+            vol.Required("meal"): MEAL,
+            vol.Required("items"): vol.All(cv.ensure_list, [cv.string], vol.Length(min=1)),
         },
     ),
 ]
@@ -192,4 +237,15 @@ def async_register_services(hass: HomeAssistant) -> None:
             schema=schema,
             func=func,
             supports_response=SupportsResponse.OPTIONAL,
+        )
+    for name, func, schema in MEAL_PLAN_ENTITY_SERVICES:
+        # Targets the integration's calendar entities; each runs through the write gateway as the caller.
+        service_helper.async_register_platform_entity_service(
+            hass,
+            DOMAIN,
+            name,
+            entity_domain=CALENDAR_DOMAIN,
+            schema=schema,
+            func=func,
+            supports_response=SupportsResponse.NONE if name == "reorder_meal_plan_items" else SupportsResponse.OPTIONAL,
         )

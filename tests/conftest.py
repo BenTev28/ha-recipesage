@@ -30,6 +30,7 @@ SPEC_PATHS = [
     "/compat/v2/users/validateSession",
     "/compat/v2/users/getMe",
     "/compat/v2/shoppingLists/getShoppingLists",
+    "/compat/v2/mealPlans/getMealPlans",
     "/compat/v2/recipes/getRecipes",
     "/compat/v2/recipes/getRecipe",
     "/compat/v2/recipes/searchRecipes",
@@ -129,7 +130,10 @@ def mock_server(
     token: str = TOKEN,
     shopping: bool = True,
 ) -> None:
-    """A healthy RecipeSage API at `api`. `shopping=False` leaves the shopping list routes to the test."""
+    """A healthy RecipeSage API at `api`.
+
+    It has no shopping lists or meal plans; `shopping=False` leaves those routes to the test.
+    """
     aioclient_mock.get(f"{api}/openapi.json", json=SPEC)
     aioclient_mock.post(f"{api}/compat/v2/users/login", json={"token": token, "userId": user_id, "email": EMAIL})
     aioclient_mock.get(f"{api}/compat/v2/users/getMe", json={"id": user_id, "name": NAME, "handle": None})
@@ -137,6 +141,7 @@ def mock_server(
     aioclient_mock.post(f"{api}/compat/v2/users/logout", json="Ok")
     if shopping:
         aioclient_mock.get(f"{api}/compat/v2/shoppingLists/getShoppingLists", json=[])
+        aioclient_mock.get(f"{api}/compat/v2/mealPlans/getMealPlans", json=[])
     aioclient_mock.post(f"{api}/compat/v2/recipes/getRecipes", side_effect=_get_recipes)
     aioclient_mock.get(f"{api}/compat/v2/recipes/getRecipe", side_effect=_get_recipe)
     aioclient_mock.post(f"{api}/compat/v2/recipes/searchRecipes", side_effect=_search)

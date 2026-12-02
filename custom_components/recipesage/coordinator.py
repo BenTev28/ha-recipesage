@@ -11,15 +11,16 @@ from __future__ import annotations
 from collections.abc import Awaitable, Callable
 from dataclasses import dataclass, field
 import logging
+import re
 import time
 from typing import TYPE_CHECKING
 
 from homeassistant.config_entries import ConfigEntry
 from homeassistant.core import HomeAssistant
-from homeassistant.exceptions import ConfigEntryAuthFailed
+from homeassistant.exceptions import ConfigEntryAuthFailed, HomeAssistantError, ServiceValidationError
 from homeassistant.helpers.update_coordinator import DataUpdateCoordinator, UpdateFailed
 
-from .api import AuthFailed, RateLimited, RecipeSageClient, RecipeSageError
+from .api import ApiError, AuthFailed, RateLimited, RecipeSageClient, RecipeSageError
 from .const import (
     CONF_FRIEND_LISTS,
     DOMAIN,
@@ -32,10 +33,13 @@ from .models import Friend, RecipeSummary
 if TYPE_CHECKING:
     from .audit import AuditJournal
     from .gateway import EchoTracker, WriteGateway
+    from .meal_plans import MealPlanCoordinator
     from .realtime import RealtimeListener
     from .shopping import ShoppingListCoordinator
 
 _LOGGER = logging.getLogger(__name__)
+
+UUID_PATTERN = re.compile(r"[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}")
 
 
 @dataclass(slots=True)
@@ -50,6 +54,7 @@ class RecipeSageRuntime:
     gateway: WriteGateway
     realtime: RealtimeListener
     shopping: ShoppingListCoordinator | None
+    meal_plans: MealPlanCoordinator | None = None
 
 
 type RecipeSageConfigEntry = ConfigEntry[RecipeSageRuntime]
@@ -145,3 +150,38 @@ class RecipeBookCoordinator(DataUpdateCoordinator[RecipeBook]):
         recipes = await self.client.get_recipes(user_ids=[friend_id])
         self._friend_cache[friend_id] = (time.monotonic(), recipes)
         return recipes
+
+    async def async_resolve_recipe(self, ref: str) -> tuple[str, str]:
+        """A recipe's (ID, title), from its ID or its title (any letter case) in the account's own recipes."""
+        book = self.data
+        known = [*book.recipes, *(r for recipes in book.friend_recipes.values() for r in recipes)]
+        if match := next((r for r in known if r.id == ref), None):
+            return match.id, match.title
+        wanted = ref.strip().casefold()
+        matches = [r for r in book.recipes if r.title.casefold() == wanted]
+        if len(matches) == 1:
+            return matches[0].id, matches[0].title
+        if len(matches) > 1:
+            raise ServiceValidationError(
+                translation_domain=DOMAIN, translation_key="ambiguous_recipe", translation_placeholders={"recipe": ref}
+            )
+        if UUID_PATTERN.fullmatch(ref.strip()):
+            # Perhaps a recipe someone shared: ask RecipeSage for its title (read-only).
+            try:
+                recipe = await self.client.get_recipe(ref.strip())
+            except RecipeSageError as err:
+                if isinstance(err, ApiError):
+                    raise ServiceValidationError(
+                        translation_domain=DOMAIN,
+                        translation_key="unknown_recipe",
+                        translation_placeholders={"recipe": ref},
+                    ) from err
+                raise HomeAssistantError(
+                    translation_domain=DOMAIN,
+                    translation_key="request_failed",
+                    translation_placeholders={"error": str(err)},
+                ) from err
+            return recipe.id, recipe.title
+        raise ServiceValidationError(
+            translation_domain=DOMAIN, translation_key="unknown_recipe", translation_placeholders={"recipe": ref}
+        )

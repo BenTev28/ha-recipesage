@@ -6,7 +6,7 @@ from datetime import timedelta
 from typing import Final
 
 DOMAIN: Final = "recipesage"
-VERSION: Final = "0.4.0b2"  # must equal manifest.json "version" (tests/test_version.py)
+VERSION: Final = "0.5.0b2"  # must equal manifest.json "version" (tests/test_version.py)
 
 CONF_USER_ID: Final = "user_id"
 
@@ -54,6 +54,6 @@ SIGNAL_SHOPPING_LIST_UPDATED: Final = "recipesage_shopping_list_updated_{}"
 SIGNAL_MEAL_PLAN_UPDATED: Final = "recipesage_meal_plan_updated_{}"
 SIGNAL_REALTIME_STATE: Final = "recipesage_realtime_state_{}"
 
-# Shopping lists: poll rarely while the realtime connection is up, often while it's down.
-SHOPPING_POLL_CONNECTED: Final = timedelta(minutes=30)
-SHOPPING_POLL_DISCONNECTED: Final = timedelta(minutes=2)
+# Shopping lists and meal plans: poll rarely while the realtime connection is up, often while it's down.
+POLL_CONNECTED: Final = timedelta(minutes=30)
+POLL_DISCONNECTED: Final = timedelta(minutes=2)

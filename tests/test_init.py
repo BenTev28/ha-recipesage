@@ -35,7 +35,8 @@ async def test_setup_and_unload(
     assert config_entry.state is ConfigEntryState.LOADED
     coordinator = config_entry.runtime_data.session
     assert coordinator.supports("/compat/v2/shoppingLists/getShoppingLists")
-    assert not coordinator.supports("/compat/v2/mealPlans/getMealPlans")
+    assert coordinator.supports("/compat/v2/mealPlans/getMealPlans")
+    assert not coordinator.supports("/compat/v2/mealPlans/upsertMealPlanItems")
 
     assert await hass.config_entries.async_unload(config_entry.entry_id)
     assert config_entry.state is ConfigEntryState.NOT_LOADED

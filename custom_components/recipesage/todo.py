@@ -34,7 +34,7 @@ async def async_setup_entry(
 
     @callback
     def add_new_lists() -> None:
-        new = [list_id for list_id in coordinator.data.lists if list_id not in known]
+        new = [list_id for list_id in coordinator.data.containers if list_id not in known]
         known.update(new)
         async_add_entities(ShoppingListTodo(coordinator, list_id) for list_id in new)
 
@@ -71,11 +71,11 @@ class ShoppingListTodo(CoordinatorEntity[ShoppingListCoordinator], TodoListEntit
         self.list_id = list_id
         self._attr_unique_id = f"{entry.entry_id}_shopping_{list_id}"
         self._attr_device_info = device_info(entry)
-        self._attr_name = coordinator.data.lists[list_id].title
+        self._attr_name = coordinator.data.containers[list_id].title
 
     @property
     def available(self) -> bool:
-        return super().available and self.list_id in self.coordinator.data.lists
+        return super().available and self.list_id in self.coordinator.data.containers
 
     @property
     def _runtime(self):
@@ -151,7 +151,7 @@ class ShoppingListTodo(CoordinatorEntity[ShoppingListCoordinator], TodoListEntit
 
     async def async_move_todo_item(self, uid: str, previous_uid: str | None = None) -> None:
         # Order lives only in Home Assistant: RecipeSage has no order field (docs/usage.md).
-        await self.coordinator.async_move(self.list_id, uid, previous_uid)
+        self.coordinator.move(self.list_id, uid, previous_uid)
 
     # recipesage.* entity services
 

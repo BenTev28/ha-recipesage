@@ -231,6 +231,94 @@
           "description": "Also remove every checked item."
         }
       }
+    },
+    "add_meal_plan_item": {
+      "name": "Add to meal plan",
+      "description": "Adds a recipe, or any dish by name, to a RecipeSage meal plan. Returns the change ID (for undo) and the new item's ID.",
+      "fields": {
+        "date": {
+          "name": "Date",
+          "description": "The day to plan it for."
+        },
+        "meal": {
+          "name": "Meal",
+          "description": "One of the plan's meals, such as breakfast, lunch or dinner (any letter case)."
+        },
+        "recipe": {
+          "name": "Recipe",
+          "description": "One of your recipes, by title (any letter case) or ID. Give this, a title, or both."
+        },
+        "title": {
+          "name": "Title",
+          "description": "What the item is called. Defaults to the recipe's title."
+        },
+        "notes": {
+          "name": "Notes",
+          "description": "Notes on the item."
+        }
+      }
+    },
+    "update_meal_plan_item": {
+      "name": "Change meal plan item",
+      "description": "Moves an item to another day or meal, or changes its title or notes. Only the fields you give change.",
+      "fields": {
+        "item": {
+          "name": "Item",
+          "description": "The item's title or ID. A title picks the nearest upcoming item with that title, unless you give its date."
+        },
+        "item_date": {
+          "name": "Item's date",
+          "description": "The day the item is on now, to pick between items with the same title."
+        },
+        "date": {
+          "name": "New date",
+          "description": "Move the item to this day."
+        },
+        "meal": {
+          "name": "New meal",
+          "description": "Move the item to this meal."
+        },
+        "title": {
+          "name": "New title",
+          "description": "Rename the item."
+        },
+        "notes": {
+          "name": "Notes",
+          "description": "Replace the item's notes."
+        }
+      }
+    },
+    "delete_meal_plan_items": {
+      "name": "Remove from meal plan",
+      "description": "Removes items by title or ID.",
+      "fields": {
+        "items": {
+          "name": "Items",
+          "description": "Item titles or IDs. A title picks the nearest upcoming item with that title, unless you give a date."
+        },
+        "date": {
+          "name": "Date",
+          "description": "Only remove items on this day."
+        }
+      }
+    },
+    "reorder_meal_plan_items": {
+      "name": "Reorder meal plan items",
+      "description": "Sets the order of items within one day and meal. The order is kept in Home Assistant only; RecipeSage doesn't store one.",
+      "fields": {
+        "date": {
+          "name": "Date",
+          "description": "The day."
+        },
+        "meal": {
+          "name": "Meal",
+          "description": "The meal."
+        },
+        "items": {
+          "name": "Items",
+          "description": "Item titles or IDs in the order you want. Items you leave out follow them."
+        }
+      }
     }
   },
   "exceptions": {
@@ -278,6 +366,24 @@
     },
     "nothing_to_change": {
       "message": "Give at least one thing to change."
+    },
+    "unknown_meal": {
+      "message": "\"{meal}\" isn't one of this plan's meals: {meals}."
+    },
+    "unknown_meal_item": {
+      "message": "No item \"{item}\" on that meal plan."
+    },
+    "not_in_slot": {
+      "message": "Those items aren't all on {date} at {meal}."
+    },
+    "unknown_recipe": {
+      "message": "No recipe \"{recipe}\" in this account's recipes."
+    },
+    "ambiguous_recipe": {
+      "message": "More than one recipe is called \"{recipe}\". Use the recipe's ID instead."
+    },
+    "recipe_or_title": {
+      "message": "Give a recipe, a title, or both."
     }
   },
   "selector": {

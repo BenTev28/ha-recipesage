@@ -10,6 +10,11 @@
       "friend_recipes": {
         "default": "mdi:account-heart-outline"
       }
+    },
+    "calendar": {
+      "meal_plan": {
+        "default": "mdi:silverware-fork-knife"
+      }
     }
   },
   "services": {
@@ -36,6 +41,18 @@
     },
     "delete_shopping_items": {
       "service": "mdi:cart-remove"
+    },
+    "add_meal_plan_item": {
+      "service": "mdi:calendar-plus"
+    },
+    "update_meal_plan_item": {
+      "service": "mdi:calendar-edit"
+    },
+    "delete_meal_plan_items": {
+      "service": "mdi:calendar-remove"
+    },
+    "reorder_meal_plan_items": {
+      "service": "mdi:sort"
     }
   }
 }

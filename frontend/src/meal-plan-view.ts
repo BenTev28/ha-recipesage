@@ -531,7 +531,7 @@ export class RecipeSageMealPlanView extends LitElement {
     }
     .days {
       display: grid;
-      grid-template-columns: repeat(auto-fill, minmax(160px, 1fr));
+      grid-template-columns: repeat(auto-fit, minmax(160px, 1fr));
       gap: 8px;
     }
     .day {

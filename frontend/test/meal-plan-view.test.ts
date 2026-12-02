@@ -76,10 +76,16 @@ describe("editor", () => {
       days: 3,
       start: "today",
     });
-    // Switching views drops the meal plan settings.
+    // Switching to a view that doesn't use them drops the meal plan settings.
+    expect(configFromForm({ view: "shopping_list", plan_id: "P", days: 3, start: "today", entry_id: "e1" })).toEqual({
+      view: "shopping_list",
+      entry_id: "e1",
+    });
+    // The recipes view keeps the plan, as the default for "Add to meal plan".
     expect(configFromForm({ view: "recipes", plan_id: "P", days: 3, start: "today", entry_id: "e1" })).toEqual({
       view: "recipes",
       entry_id: "e1",
+      plan_id: "P",
     });
   });
 });

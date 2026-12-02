@@ -219,7 +219,7 @@ Each card shows one **view**, chosen in the card editor. Add one card per view t
 | View | Shows | Settings |
 |---|---|---|
 | Connected accounts (default) | Each account and whether it's working | Title |
-| Recipes | Your recipes, or a friend's shared ones. Filter by label, search titles, and open a recipe to read its ingredients and directions. | Title, account, a label to start filtered to |
+| Recipes | Your recipes, or a friend's shared ones. Filter by label, search titles, and open a recipe to read its ingredients and directions. In an open recipe, **Add to shopping list** turns the ingredients into tick boxes: tick the ones you need, edit any line (to drop a quantity, say), and add them all in one go, linked to the recipe. **Add to meal plan** adds the recipe on a day and meal you pick. Both offer **Undo**. | Title, account, a label to start filtered to, and the shopping list and meal plan those two buttons start on |
 | Shopping list | One list, grouped by category. Check items off, rename (✎ or double-click), remove, add, and "Remove checked". After each change an **Undo** button shows for a few seconds. If the list is shared with more than one connected account, an **Acting as** picker chooses which account makes the change. | Title, which list, show checked items |
 | Meal plan | Several days of one plan, grouped by meal, with ‹ › to page and **Today** to come back. Add with **+** (type a recipe's title to link it, or any dish). Drag an item to another day or meal, or onto another item in the same meal to put it before that one. ↑ ↓ also reorder. ✎ (or double-click) edits the title, date, meal and notes; × removes. **Undo** and **Acting as** work as in the shopping list. Dragging needs a mouse; on touch screens, use ✎ and ↑ ↓. | Title, which plan, days to show (default 7), start at the beginning of the week or today |
 
@@ -235,7 +235,7 @@ label: Dinner         # optional
 
 The meal plan view starts its week on the first weekday set in your Home Assistant profile, or Monday.
 
-Recipes are read-only: they can't be added, edited or deleted from Home Assistant. Shopping list and meal plan changes made in the card run as the Home Assistant user viewing it, so that user's permissions apply.
+Recipes are read-only: they can't be added, edited or deleted from Home Assistant. Shopping list and meal plan changes made in the card, including those started from a recipe, run as the Home Assistant user viewing it, so that user's permissions apply.
 
 ## Troubleshooting
 

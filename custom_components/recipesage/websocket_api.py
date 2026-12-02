@@ -251,24 +251,36 @@ async def _write(connection: websocket_api.ActiveConnection, msg: dict[str, Any]
     connection.send_result(msg["id"], result)
 
 
+SHOPPING_TITLE = vol.All(str, vol.Length(min=1, max=254))
+
+
 @websocket_api.websocket_command(
     {
         vol.Required("type"): f"{DOMAIN}/shopping/add",
         vol.Optional("entry_id"): str,
         vol.Required("list_id"): str,
-        vol.Required("title"): vol.All(str, vol.Length(min=1, max=254)),
+        # One item (`title`) or several at once (`titles`, e.g. a recipe's ingredients): one change, one undo.
+        vol.Exclusive("title", "titles"): SHOPPING_TITLE,
+        vol.Exclusive("titles", "titles"): vol.All([SHOPPING_TITLE], vol.Length(min=1, max=100)),
         vol.Optional("category"): vol.All(str, vol.Length(min=1)),
+        vol.Optional("recipe_id"): vol.Any(None, str),
     }
 )
 @websocket_api.async_response
 async def ws_shopping_add(hass: HomeAssistant, connection: websocket_api.ActiveConnection, msg: dict[str, Any]) -> None:
+    """Add one item, or several (all linked to `recipe_id` if given) as one change."""
+    titles = msg.get("titles") or ([msg["title"]] if "title" in msg else [])
+    if not titles:
+        connection.send_error(msg["id"], websocket_api.ERR_INVALID_FORMAT, "Give a title or titles")
+        return
     if (entry := _shopping(hass, connection, msg)) is None:
         return
-    item = {"title": msg["title"], "recipe_id": None, **({"category": msg["category"]} if "category" in msg else {})}
+    category = {"category": msg["category"]} if "category" in msg else {}
+    items = [{"title": title, "recipe_id": msg.get("recipe_id"), **category} for title in titles]
     await _write(
         connection,
         msg,
-        lambda ctx: entry.runtime_data.gateway.async_add(KIND_SHOPPING_LIST, msg["list_id"], [item], ctx),
+        lambda ctx: entry.runtime_data.gateway.async_add(KIND_SHOPPING_LIST, msg["list_id"], items, ctx),
     )
 
 

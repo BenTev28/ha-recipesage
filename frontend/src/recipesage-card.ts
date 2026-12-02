@@ -11,6 +11,7 @@ import { property, state } from "lit/decorators.js";
 
 import { RecipeSageCardEditor } from "./recipesage-card-editor";
 import { defineOnce, whenHomeAssistantReady } from "./define";
+import { RecipeSageMealPlanView } from "./meal-plan-view";
 import { RecipeSageRecipesView } from "./recipes-view";
 import { RecipeSageShoppingListView } from "./shopping-list-view";
 import type { Account, HomeAssistant, RecipeSageCardConfig } from "./types";
@@ -80,6 +81,9 @@ export class RecipeSageCard extends LitElement {
     if (this.view === "shopping_list") {
       return html`<recipesage-shopping-list-view .hass=${this.hass} .config=${this.config}></recipesage-shopping-list-view>`;
     }
+    if (this.view === "meal_plan") {
+      return html`<recipesage-meal-plan-view .hass=${this.hass} .config=${this.config}></recipesage-meal-plan-view>`;
+    }
     if (this.error) return html`<p class="error">${this.error}</p>`;
     if (this.accounts === undefined) return html`<p>Loading…</p>`;
     if (this.accounts.length === 0) return html`<p>No RecipeSage accounts are set up yet.</p>`;
@@ -131,6 +135,7 @@ declare global {
     "recipesage-card": RecipeSageCard;
     "recipesage-recipes-view": RecipeSageRecipesView;
     "recipesage-shopping-list-view": RecipeSageShoppingListView;
+    "recipesage-meal-plan-view": RecipeSageMealPlanView;
   }
 }
 
@@ -138,6 +143,7 @@ void whenHomeAssistantReady().then(() => {
   defineOnce("recipesage-card-editor", RecipeSageCardEditor);
   defineOnce("recipesage-recipes-view", RecipeSageRecipesView);
   defineOnce("recipesage-shopping-list-view", RecipeSageShoppingListView);
+  defineOnce("recipesage-meal-plan-view", RecipeSageMealPlanView);
   defineOnce("recipesage-card", RecipeSageCard);
 });
 

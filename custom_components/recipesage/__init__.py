@@ -36,7 +36,7 @@ _LOGGER = logging.getLogger(__name__)
 CONFIG_SCHEMA = cv.config_entry_only_config_schema(DOMAIN)
 SHOPPING_LISTS_PATH = "/compat/v2/shoppingLists/getShoppingLists"
 MEAL_PLANS_PATH = "/compat/v2/mealPlans/getMealPlans"
-PLATFORMS = [Platform.CALENDAR, Platform.SELECT, Platform.TODO]
+PLATFORMS = [Platform.CALENDAR, Platform.EVENT, Platform.SELECT, Platform.TODO]
 
 
 async def async_setup(hass: HomeAssistant, config: ConfigType) -> bool:

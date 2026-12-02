@@ -15,6 +15,14 @@
       "meal_plan": {
         "default": "mdi:silverware-fork-knife"
       }
+    },
+    "event": {
+      "shopping_list_changes": {
+        "default": "mdi:cart-arrow-down"
+      },
+      "meal_plan_changes": {
+        "default": "mdi:calendar-sync"
+      }
     }
   },
   "services": {

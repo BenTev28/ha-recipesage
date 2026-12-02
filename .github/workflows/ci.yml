@@ -19,9 +19,6 @@ jobs:
       - uses: hacs/action@main
         with:
           category: integration
-          # No brand icon yet (RecipeSage's own logo isn't licensed for reuse).
-          # Remove this once custom_components/recipesage/brand/ exists.
-          ignore: brands
 
   lint:
     runs-on: ubuntu-latest

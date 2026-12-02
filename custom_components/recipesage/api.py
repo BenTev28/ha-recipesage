@@ -124,11 +124,30 @@ def _retry_after(response: aiohttp.ClientResponse) -> float | None:
         return None
 
 
+def served_base(requested: str, served_from: str) -> str:
+    """The API base the spec was actually served from, after any redirects.
+
+    A redirect (http to https, or recipesage.com to api.recipesage.com) must
+    become the stored address: later POSTs, such as sign-in, would otherwise
+    hit the redirect and be turned into GETs, and the realtime address is
+    derived from it. A redirect from https down to http is refused, so the
+    password is never sent unencrypted when the user asked for https.
+    """
+    parts = urlsplit(served_from)
+    if urlsplit(requested).scheme == "https" and parts.scheme != "https":
+        raise NotRecipeSage("redirected from https to http")
+    if parts.username or parts.password or not parts.hostname:
+        raise NotRecipeSage("redirected to an unusable address")
+    path = parts.path.removesuffix("/openapi.json").rstrip("/")
+    return urlunsplit((parts.scheme, parts.netloc.lower(), path, "", ""))
+
+
 async def discover_api_base(session: aiohttp.ClientSession, url: str) -> tuple[str, frozenset[str]]:
     """Find the API base for a RecipeSage URL and return it with the spec's paths.
 
     Self-hosted instances serve the API under `<host>/api`; the hosted service
-    serves it at the root of `api.recipesage.com`. Try both.
+    serves it at `api.recipesage.com` (and redirects recipesage.com/api there).
+    Try both, and keep the address the spec really came from.
     """
     url = normalize_url(url)
     candidates = [url] if url.endswith("/api") else [f"{url}/api", url]
@@ -140,11 +159,12 @@ async def discover_api_base(session: aiohttp.ClientSession, url: str) -> tuple[s
                 if response.status != HTTPStatus.OK:
                     continue
                 spec = jsonlib.loads(await response.text())
+                served_from = str(response.url)
         except (aiohttp.ClientError, TimeoutError, ValueError):
             continue
         paths = spec.get("paths") if isinstance(spec, dict) else None
         if isinstance(paths, dict) and LOGIN_PATH in paths:
-            return base, frozenset(p for p in paths if p.startswith(COMPAT_PREFIX))
+            return served_base(base, served_from), frozenset(p for p in paths if p.startswith(COMPAT_PREFIX))
     if reached:
         raise NotRecipeSage("no RecipeSage API found at this URL")
     raise CannotConnect("could not reach the server")

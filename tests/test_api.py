@@ -18,6 +18,7 @@ from custom_components.recipesage.api import (
     RecipeSageClient,
     discover_api_base,
     normalize_url,
+    served_base,
     websocket_url,
 )
 
@@ -77,6 +78,28 @@ async def test_discover_url_already_ends_in_api(hass: HomeAssistant, aioclient_m
     mock_server(aioclient_mock)
     base, _ = await discover_api_base(async_get_clientsession(hass), API)
     assert base == API
+
+
+@pytest.mark.parametrize(
+    ("requested", "served_from", "expected"),
+    [
+        (API, f"{API}/openapi.json", API),
+        # The hosted web address redirects its API to api.recipesage.com.
+        ("https://recipesage.com/api", "https://api.recipesage.com/api/openapi.json", "https://api.recipesage.com/api"),
+        # A reverse proxy moving plain http to https.
+        ("http://recipes.example.com/api", f"{API}/openapi.json", API),
+    ],
+)
+def test_served_base_follows_redirects(requested: str, served_from: str, expected: str) -> None:
+    assert served_base(requested, served_from) == expected
+
+
+@pytest.mark.parametrize(
+    "served_from", ["http://recipes.example.com/api/openapi.json", "https://user:pw@recipes.example.com/openapi.json"]
+)
+def test_served_base_refuses_unsafe_redirects(served_from: str) -> None:
+    with pytest.raises(NotRecipeSage):
+        served_base(API, served_from)
 
 
 async def test_discover_not_recipesage(hass: HomeAssistant, aioclient_mock: AiohttpClientMocker) -> None:

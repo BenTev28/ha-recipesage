@@ -97,6 +97,30 @@
       "friend_recipes": {
         "name": "{friend}'s recipes"
       }
+    },
+    "event": {
+      "shopping_list_changes": {
+        "name": "{name} changes",
+        "state_attributes": {
+          "event_type": {
+            "state": {
+              "changed_in_home_assistant": "Changed in Home Assistant",
+              "changed_elsewhere": "Changed elsewhere"
+            }
+          }
+        }
+      },
+      "meal_plan_changes": {
+        "name": "{name} changes",
+        "state_attributes": {
+          "event_type": {
+            "state": {
+              "changed_in_home_assistant": "Changed in Home Assistant",
+              "changed_elsewhere": "Changed elsewhere"
+            }
+          }
+        }
+      }
     }
   },
   "services": {

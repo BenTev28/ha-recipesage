@@ -1,6 +1,6 @@
 # Using the RecipeSage integration
 
-> **Beta.** The integration connects your RecipeSage account and shows your recipe book (read-only). The safety layer for changes (permissions, change history, undo) is in place. Shopping lists and meal plans arrive in the next releases (see [ARCHITECTURE.md](ARCHITECTURE.md)).
+> **Beta.** The integration connects your RecipeSage account, shows your recipe book (read-only), and lets you use and change your shopping lists. Meal plans arrive in the next release (see [ARCHITECTURE.md](ARCHITECTURE.md)).
 
 ## Install
 
@@ -70,6 +70,38 @@ Uses RecipeSage's own search, which looks at titles, ingredients, directions and
 
 RecipeSage lets anyone who has a recipe's ID read that recipe. The integration shows IDs in pick list attributes and service responses, inside Home Assistant only. Don't post them anywhere public.
 
+## Shopping lists
+
+Each shopping list the account can see, its own or one shared with it, becomes a **to-do list** entity (for example `todo.my_account_groceries`). It works with Home Assistant's to-do card, the to-do dashboard, voice, and the `todo.*` actions.
+
+- **Changes go through the safety layer:** adding, checking off, renaming and removing items, from the to-do card, `todo.*` actions or this integration's own services. So [who can make changes](#who-can-make-changes), conflict checks, the [change history and undo](#change-history-and-undo) all apply.
+- **Item details:** each item's description shows its category, who added it in RecipeSage, and who last changed it in Home Assistant. The last part exists only in Home Assistant: RecipeSage doesn't record who edited an item.
+- **Reordering items** (dragging in the to-do card) is kept only in Home Assistant. RecipeSage has no item order and sorts by category itself.
+- **Live updates:** changes made in RecipeSage's apps show up within seconds and fire a `recipesage_shopping_list_changed` event with `origin: external`. If the live connection drops, the integration checks every 2 minutes until it's back, then every 30 minutes.
+- Shopping lists themselves can't be created or deleted from Home Assistant.
+
+### Shopping list services
+
+These target a shopping list's to-do entity. Items can be named by title (any letter case) or ID. A title picks one matching item, preferring unchecked ones when checking off. Each returns the change's `journal_id`, which you can pass to `recipesage.undo`.
+
+| Action | Does |
+|---|---|
+| `recipesage.add_shopping_items` | Adds `items`: names, or `{title, category}` objects. Also returns the new items' IDs. Without a category, RecipeSage picks one. |
+| `recipesage.check_shopping_items` | Checks off `items` (or unchecks them, with `checked: false`) |
+| `recipesage.update_shopping_item` | Changes one `item`'s `title`, `completed` or `category`; only what you give changes |
+| `recipesage.delete_shopping_items` | Removes `items`, and every checked item if `checked: true` |
+
+```yaml
+action: recipesage.add_shopping_items
+target:
+  entity_id: todo.my_account_groceries
+data:
+  items:
+    - Milk
+    - title: Basil
+      category: Produce
+```
+
 ## Who can make changes
 
 Shopping list and meal plan changes made through Home Assistant are limited to the users you choose. Set this in **Settings → Devices & services → RecipeSage → Configure → Who can make changes**:
@@ -109,7 +141,7 @@ When a shopping list or meal plan changes, the integration fires `recipesage_sho
 | `changed` | Items with `before` and `after` fields |
 | `journal_id` | The change history entry (for changes made through Home Assistant) |
 
-The integration keeps a live connection to RecipeSage, so changes made elsewhere are noticed within seconds. External-change events start with the shopping list and meal plan releases.
+The integration keeps a live connection to RecipeSage, so changes made elsewhere are noticed within seconds. Shopping lists fire external-change events now; meal plans start with their release.
 
 ## Conflicts and last-write-wins
 
@@ -128,6 +160,7 @@ Each card shows one **view**, chosen in the card editor. Add one card per view t
 |---|---|---|
 | Connected accounts (default) | Each account and whether it's working | Title |
 | Recipes | Your recipes, or a friend's shared ones. Filter by label, search titles, and open a recipe to read its ingredients and directions. | Title, account, a label to start filtered to |
+| Shopping list | One list, grouped by category. Check items off, rename (✎ or double-click), remove, add, and "Remove checked". After each change an **Undo** button shows for a few seconds. If the list is shared with more than one connected account, an **Acting as** picker chooses which account makes the change. | Title, which list, show checked items |
 
 In YAML:
 
@@ -139,7 +172,7 @@ entry_id: <config entry id>  # optional if only one account is set up
 label: Dinner         # optional
 ```
 
-The card is read-only: recipes can't be added, edited or deleted from Home Assistant.
+Recipes are read-only: they can't be added, edited or deleted from Home Assistant. Shopping list changes made in the card run as the Home Assistant user viewing it, so that user's permissions apply.
 
 ## Troubleshooting
 

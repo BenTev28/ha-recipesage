@@ -14,12 +14,14 @@ Lists and plans themselves are never created or deleted; only their items.
 
 from __future__ import annotations
 
+import asyncio
 from collections.abc import Awaitable, Callable
+import contextlib
 from dataclasses import dataclass
 from datetime import timedelta
 import logging
 import time
-from typing import Any
+from typing import Any, Protocol
 import uuid
 
 from homeassistant.core import Context, HomeAssistant
@@ -79,6 +81,15 @@ class EchoTracker:
 
 
 Fields = dict[str, Any]
+
+
+class SyncTarget(Protocol):
+    """A coordinator that mirrors one kind of list (see `WriteGateway.register_sync`)."""
+
+    lock: asyncio.Lock
+
+    def apply(self, container_id: str, items: list[Any]) -> None:
+        """Take the items as they are right after a write."""
 
 
 @dataclass(frozen=True, slots=True)
@@ -141,6 +152,7 @@ class WriteGateway:
             ),
         }
         self._client = client
+        self._sync: dict[str, SyncTarget] = {}
 
     async def _fetch_meal_plan_items(self, plan_id: str) -> list[Any]:
         today = dt_util.now().date()
@@ -150,10 +162,16 @@ class WriteGateway:
 
     # Public operations
 
-    async def async_add(self, kind: str, container_id: str, items: list[Fields], context: Context | None) -> list[str]:
-        """Add items. Returns the new items' IDs (as far as they can be identified)."""
+    def register_sync(self, kind: str, target: SyncTarget) -> None:
+        """Let a coordinator see each write's result, and keep its refreshes from overlapping writes."""
+        self._sync[kind] = target
+
+    async def async_add(
+        self, kind: str, container_id: str, items: list[Fields], context: Context | None
+    ) -> dict[str, Any]:
+        """Add items. Returns `journal_id` and `created_ids` (the new items, as far as they can be identified)."""
         result = await self._write(kind, container_id, ACTION_ADD, context, items=items)
-        return result["created_ids"]
+        return {"journal_id": result["journal"]["id"], "created_ids": result["created_ids"]}
 
     async def async_update(
         self,
@@ -162,9 +180,10 @@ class WriteGateway:
         changes: dict[str, Fields],
         context: Context | None,
         expected: dict[str, str] | None = None,
-    ) -> None:
+    ) -> dict[str, Any]:
         """Change only the given fields of the given items. `expected` maps item ID to the `updated_at` the caller saw."""
-        await self._write(kind, container_id, ACTION_UPDATE, context, changes=changes, expected=expected)
+        result = await self._write(kind, container_id, ACTION_UPDATE, context, changes=changes, expected=expected)
+        return {"journal_id": result["journal"]["id"]}
 
     async def async_delete(
         self,
@@ -173,8 +192,9 @@ class WriteGateway:
         item_ids: list[str],
         context: Context | None,
         expected: dict[str, str] | None = None,
-    ) -> None:
-        await self._write(kind, container_id, ACTION_DELETE, context, item_ids=item_ids, expected=expected)
+    ) -> dict[str, Any]:
+        result = await self._write(kind, container_id, ACTION_DELETE, context, item_ids=item_ids, expected=expected)
+        return {"journal_id": result["journal"]["id"]}
 
     async def async_undo(self, journal_id: str | None, context: Context | None) -> dict[str, Any]:
         """Undo one journaled change (or the caller's last one). Returns the new journal entry."""
@@ -199,7 +219,14 @@ class WriteGateway:
     ) -> dict[str, Any]:
         kind = self._kinds[kind_name]
         user_id = context.user_id if context else None
-        record = {"kind": kind_name, "container_id": container_id, "action": action, "user_id": user_id}
+        user = await self._hass.auth.async_get_user(user_id) if user_id else None
+        record = {
+            "kind": kind_name,
+            "container_id": container_id,
+            "action": action,
+            "user_id": user_id,
+            "user_name": user.name if user else None,
+        }
         if action == ACTION_UNDO:
             record["undo_of"] = op["undo_of"]["id"]
 
@@ -208,26 +235,32 @@ class WriteGateway:
             self._journal.add(**record, result=RESULT_DENIED, before={}, after={})
             raise NotAllowed(kind_name)
 
-        # 2. Refetch and check for conflicts.
-        before_items = {item.id: item for item in await self._call(kind.fetch, container_id)}
-        try:
-            plan = self._plan(kind, container_id, action, before_items, op)
-        except Conflict:
-            self._journal.add(**record, result=RESULT_REFUSED, before={}, after={})
-            raise
+        sync = self._sync.get(kind_name)
+        async with sync.lock if sync else contextlib.nullcontext():
+            # 2. Refetch and check for conflicts.
+            before_items = {item.id: item for item in await self._call(kind.fetch, container_id)}
+            try:
+                plan = self._plan(kind, container_id, action, before_items, op)
+            except Conflict:
+                self._journal.add(**record, result=RESULT_REFUSED, before={}, after={})
+                raise
 
-        # 3. Write.
-        reference = str(uuid.uuid4())
-        self._echoes.add(reference)
-        try:
-            for step in plan["steps"]:
-                await step(reference)
-        except RecipeSageError as err:
-            self._journal.add(**record, result=RESULT_FAILED, before=plan["before"], after={}, reference=reference)
-            raise self._failed(err) from err
+            # 3. Write.
+            reference = str(uuid.uuid4())
+            self._echoes.add(reference)
+            try:
+                for step in plan["steps"]:
+                    await step(reference)
+            except RecipeSageError as err:
+                self._journal.add(**record, result=RESULT_FAILED, before=plan["before"], after={}, reference=reference)
+                raise self._failed(err) from err
 
-        # 4. Refetch for new IDs and the after-state.
-        after_items = {item.id: item for item in await self._call(kind.fetch, container_id)}
+            # 4. Refetch for new IDs and the after-state, and hand it to the coordinator
+            # so entities update at once and the change isn't mistaken for an outside one.
+            fetched = await self._call(kind.fetch, container_id)
+            after_items = {item.id: item for item in fetched}
+            if sync:
+                sync.apply(container_id, fetched)
         created_ids = self._match_created(before_items, after_items, plan["created_titles"])
         touched = set(plan["touched"]) | set(created_ids)
         before = plan["before"]

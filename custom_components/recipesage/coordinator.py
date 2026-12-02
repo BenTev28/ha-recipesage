@@ -33,6 +33,7 @@ if TYPE_CHECKING:
     from .audit import AuditJournal
     from .gateway import EchoTracker, WriteGateway
     from .realtime import RealtimeListener
+    from .shopping import ShoppingListCoordinator
 
 _LOGGER = logging.getLogger(__name__)
 
@@ -48,6 +49,7 @@ class RecipeSageRuntime:
     echoes: EchoTracker
     gateway: WriteGateway
     realtime: RealtimeListener
+    shopping: ShoppingListCoordinator | None
 
 
 type RecipeSageConfigEntry = ConfigEntry[RecipeSageRuntime]

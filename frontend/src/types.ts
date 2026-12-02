@@ -2,11 +2,14 @@
 
 export interface HomeAssistant {
   callWS<T>(msg: { type: string; [key: string]: unknown }): Promise<T>;
+  connection?: {
+    subscribeMessage<T>(callback: (msg: T) => void, msg: { type: string; [key: string]: unknown }): Promise<() => void>;
+  };
   localize?: (key: string) => string;
 }
 
 /** What a card shows. Chosen in the card editor, one per card (docs/decisions/0005). */
-export type CardView = "overview" | "recipes";
+export type CardView = "overview" | "recipes" | "shopping_list";
 
 export interface RecipeSageCardConfig {
   type: string;
@@ -18,6 +21,33 @@ export interface RecipeSageCardConfig {
   source?: string;
   /** Recipes view: start filtered to this label. */
   label?: string;
+  /** Shopping list view: which list (shared lists have the same ID in every account). */
+  list_id?: string;
+  /** Shopping list view: show checked items (default true). */
+  show_checked?: boolean;
+}
+
+/** One list from `recipesage/shopping/lists`. */
+export interface ShoppingListRef {
+  entry_id: string;
+  account: string;
+  list_id: string;
+  title: string;
+}
+
+export interface ShoppingItem {
+  id: string;
+  title: string;
+  completed: boolean;
+  category: string | null;
+  created_by: string | null;
+  last_edited_by: string | null;
+  updated_at: string;
+}
+
+/** What a write command returns: the change-history ID, for undo. */
+export interface WriteResult {
+  journal_id: string | null;
 }
 
 /** Returned by `recipesage/accounts`. */

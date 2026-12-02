@@ -171,6 +171,66 @@
           "description": "Which RecipeSage account. Needed when more than one account is set up."
         }
       }
+    },
+    "add_shopping_items": {
+      "name": "Add to shopping list",
+      "description": "Adds items to a RecipeSage shopping list. Returns the change ID (for undo) and the new items' IDs.",
+      "fields": {
+        "items": {
+          "name": "Items",
+          "description": "A list of item names, or of objects with title and category."
+        }
+      }
+    },
+    "update_shopping_item": {
+      "name": "Change shopping list item",
+      "description": "Changes one item's name, checked state or category. Only the fields you give change.",
+      "fields": {
+        "item": {
+          "name": "Item",
+          "description": "The item's name or ID."
+        },
+        "title": {
+          "name": "New name",
+          "description": "Rename the item."
+        },
+        "completed": {
+          "name": "Checked",
+          "description": "Check or uncheck the item."
+        },
+        "category": {
+          "name": "Category",
+          "description": "Move the item to this category."
+        }
+      }
+    },
+    "check_shopping_items": {
+      "name": "Check off shopping list items",
+      "description": "Checks (or unchecks) items by name or ID.",
+      "fields": {
+        "items": {
+          "name": "Items",
+          "description": "Item names or IDs."
+        },
+        "checked": {
+          "name": "Checked",
+          "description": "Turn off to uncheck instead."
+        }
+      }
+    },
+    "delete_shopping_items": {
+      "name": "Remove shopping list items",
+      "description": "Removes items by name or ID, or all checked items.",
+      "fields": {
+        "items": {
+          "name": "Items",
+          "description": "Item names or IDs."
+        },
+        "checked": {
+          "name": "All checked items",
+          "description": "Also remove every checked item."
+        }
+      }
     }
   },
   "exceptions": {
@@ -212,6 +272,12 @@
     },
     "not_undoable": {
       "message": "That change can't be undone (it was refused, failed, already undone, or its new items couldn't be identified)."
+    },
+    "unknown_item": {
+      "message": "No item \"{item}\" on that shopping list."
+    },
+    "nothing_to_change": {
+      "message": "Give at least one thing to change."
     }
   },
   "selector": {

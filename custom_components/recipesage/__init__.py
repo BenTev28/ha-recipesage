@@ -23,18 +23,21 @@ from .const import (
     DEFAULT_AUDIT_MAX_ENTRIES,
     DEFAULT_AUDIT_RETENTION_DAYS,
     DOMAIN,
+    KIND_SHOPPING_LIST,
     VERSION,
 )
 from .coordinator import RecipeBookCoordinator, RecipeSageConfigEntry, RecipeSageCoordinator, RecipeSageRuntime
 from .gateway import EchoTracker, WriteGateway
 from .realtime import RealtimeListener
 from .services import async_register_services
+from .shopping import ShoppingListCoordinator
 from .websocket_api import async_register_websocket_commands
 
 _LOGGER = logging.getLogger(__name__)
 
 CONFIG_SCHEMA = cv.config_entry_only_config_schema(DOMAIN)
-PLATFORMS = [Platform.SELECT]
+SHOPPING_LISTS_PATH = "/compat/v2/shoppingLists/getShoppingLists"
+PLATFORMS = [Platform.SELECT, Platform.TODO]
 
 
 async def async_setup(hass: HomeAssistant, config: ConfigType) -> bool:
@@ -87,15 +90,25 @@ async def async_setup_entry(hass: HomeAssistant, entry: RecipeSageConfigEntry) -
         echoes,
         on_auth_error=lambda: hass.async_create_task(session.async_request_refresh()),
     )
+    gateway = WriteGateway(hass, entry, client, journal, echoes)
     entry.runtime_data = RecipeSageRuntime(
         client=client,
         session=session,
         recipes=recipes,
         journal=journal,
         echoes=echoes,
-        gateway=WriteGateway(hass, entry, client, journal, echoes),
+        gateway=gateway,
         realtime=realtime,
+        shopping=None,
     )
+    if session.supports(SHOPPING_LISTS_PATH):
+        shopping = ShoppingListCoordinator(hass, entry, client)
+        await shopping.async_setup()
+        await shopping.async_config_entry_first_refresh()
+        gateway.register_sync(KIND_SHOPPING_LIST, shopping)
+        entry.runtime_data.shopping = shopping
+    else:
+        _LOGGER.warning("This RecipeSage server has no shopping list API; shopping lists are turned off")
     realtime.start()
     entry.async_on_unload(realtime.stop)
     entry.async_on_unload(entry.add_update_listener(_async_options_updated))
@@ -119,5 +132,6 @@ async def async_remove_entry(hass: HomeAssistant, entry: RecipeSageConfigEntry) 
         await _client(hass, entry).logout()
     except RecipeSageError as err:
         _LOGGER.debug("Could not end the RecipeSage session on removal: %s", err)
-    # The audit journal belongs to this account; remove it with the account.
+    # The audit journal and HA-only list order belong to this account; remove them with it.
     await _journal(hass, entry).async_remove()
+    await ShoppingListCoordinator(hass, entry, _client(hass, entry)).async_remove_store()

@@ -86,3 +86,10 @@ class AuditJournal:
             ),
             None,
         )
+
+    def last_editor(self, item_id: str) -> str | None:
+        """Name of the HA user who last changed this item through HA (HA-only attribution)."""
+        for entry in reversed(self._entries):
+            if entry.get("result") == RESULT_DONE and item_id in entry.get("after", {}):
+                return entry.get("user_name") or ("automation" if entry.get("user_id") is None else None)
+        return None

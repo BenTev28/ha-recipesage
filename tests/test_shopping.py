@@ -319,3 +319,34 @@ async def test_card_shopping_commands(
 
     await ws.send_json({"id": 7, "type": f"{DOMAIN}/shopping/subscribe", "list_id": "not-a-list"})
     assert not (await ws.receive_json())["success"]
+
+
+async def test_card_adds_ingredients_as_one_change(
+    hass: HomeAssistant, loaded, fake: FakeLists, hass_ws_client
+) -> None:
+    """A recipe's chosen ingredients: several items, linked to the recipe, one change, one undo."""
+    ws = await hass_ws_client(hass)
+    recipe = "00000000-0000-4000-8000-0000000000a1"
+    writes = len(fake.writes)
+    await ws.send_json(
+        {"id": 1, "type": f"{DOMAIN}/shopping/add", "list_id": LIST_ID, "titles": ["Lentils", "2 carrots"],
+         "recipe_id": recipe}
+    )  # fmt: skip
+    result = await ws.receive_json()
+    assert result["success"], result
+    assert len(fake.writes) == writes + 1  # one create call
+    added = {i["title"]: i for i in fake.shopping.values() if i["title"] in ("Lentils", "2 carrots")}
+    assert {i["recipeId"] for i in added.values()} == {recipe}
+
+    await ws.send_json({"id": 2, "type": f"{DOMAIN}/undo", "journal_id": result["result"]["journal_id"]})
+    assert (await ws.receive_json())["success"]
+    assert not any(i["title"] in ("Lentils", "2 carrots") for i in fake.shopping.values())
+
+    for msg_id, bad in [
+        (3, {"titles": []}),
+        (4, {"title": "Milk", "titles": ["Eggs"]}),
+        (5, {}),
+        (6, {"titles": [""]}),
+    ]:
+        await ws.send_json({"id": msg_id, "type": f"{DOMAIN}/shopping/add", "list_id": LIST_ID, **bad})
+        assert not (await ws.receive_json())["success"], bad

@@ -15,6 +15,8 @@ const LABELS: Record<string, string> = {
   list: "Shopping list",
   show_checked: "Show checked items",
   plan: "Meal plan",
+  list_id: "Shopping list for ingredients",
+  plan_id: "Meal plan for recipes",
   days: "Days to show",
   start: "Start on",
 };
@@ -42,9 +44,32 @@ export function editorSchema(config: RecipeSageCardConfig, lists: ShoppingListRe
   ];
   const view = config.view ?? "overview";
   if (view === "recipes") {
+    // Defaults for the open recipe's "Add to shopping list" and "Add to meal plan" pickers.
+    const ofAccount = <T extends { entry_id: string }>(all: T[]) =>
+      all.filter((x) => !config.entry_id || x.entry_id === config.entry_id);
+    const unique = (options: { value: string; label: string }[]) =>
+      options.filter((o, i) => options.findIndex((p) => p.value === o.value) === i);
     schema.push(
       { name: "entry_id", selector: { config_entry: { integration: "recipesage" } } },
       { name: "label", selector: { text: {} } },
+      {
+        name: "list_id",
+        selector: {
+          select: {
+            mode: "dropdown",
+            options: unique(ofAccount(lists).map((l) => ({ value: l.list_id, label: `${l.title} (${l.account})` }))),
+          },
+        },
+      },
+      {
+        name: "plan_id",
+        selector: {
+          select: {
+            mode: "dropdown",
+            options: unique(ofAccount(plans).map((p) => ({ value: p.plan_id, label: `${p.title} (${p.account})` }))),
+          },
+        },
+      },
     );
   }
   if (view === "shopping_list") {
@@ -108,15 +133,14 @@ export function configFromForm(value: Record<string, unknown>): RecipeSageCardCo
     if (config[key] === "" || config[key] === undefined) delete config[key];
   }
   if (config.view === "overview") delete config.view;
-  if (config.view !== "shopping_list") {
-    delete config.list_id;
-    delete config.show_checked;
-  }
+  if (config.view !== "shopping_list") delete config.show_checked;
+  // The recipes view keeps list_id and plan_id as defaults for adding from a recipe.
+  if (config.view !== "shopping_list" && config.view !== "recipes") delete config.list_id;
   if (config.view !== "meal_plan") {
-    delete config.plan_id;
     delete config.days;
     delete config.start;
   }
+  if (config.view !== "meal_plan" && config.view !== "recipes") delete config.plan_id;
   if (config.view !== "recipes") delete config.label;
   if (!config.view) delete config.entry_id;
   return config;

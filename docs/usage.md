@@ -1,10 +1,8 @@
 # Using the RecipeSage integration
 
-> **Beta.** The integration connects your RecipeSage account, shows your recipe book (read-only), and lets you use and change your shopping lists and meal plans.
-
 ## Install
 
-The repository isn't public yet. Once it is, add it to HACS as a custom repository (category: Integration), install **RecipeSage**, and restart Home Assistant.
+In HACS, add this repository as a custom repository (category: Integration), install **RecipeSage**, and restart Home Assistant.
 
 To install by hand, copy `custom_components/recipesage` into your Home Assistant `config/custom_components/` folder and restart.
 

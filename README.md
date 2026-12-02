@@ -24,4 +24,6 @@ Want AI help with your recipes too? [recipesage-mcp](https://github.com/BenTev28
 
 Found a bug or have an idea? [Open an issue](https://github.com/BenTev28/ha-recipesage/issues/new/choose). Report security problems privately, as described in [SECURITY.md](SECURITY.md).
 
+If this project is useful to you, you can [support my work on Ko-fi](https://ko-fi.com/han_duo). Donations are entirely voluntary, and everything here stays free.
+
 MIT licensed.

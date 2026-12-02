@@ -231,6 +231,16 @@ describe("meal plan view", () => {
     });
   });
 
+  it("opens the add form at the top of the day, ready to type", async () => {
+    const { view, root } = await mount(ITEMS);
+    const day = root.querySelectorAll("section.day")[1];
+    (day.querySelector("header button") as HTMLButtonElement).click();
+    await view.updateComplete;
+    const form = day.querySelector("form.add") as HTMLFormElement;
+    expect(form.previousElementSibling?.tagName).toBe("HEADER");
+    expect(view.shadowRoot!.activeElement).toBe(form.querySelector("input"));
+  });
+
   it("removes an item", async () => {
     const { calls, root } = await mount(ITEMS);
     (root.querySelector('button[aria-label="Remove Porridge"]') as HTMLButtonElement).click();

@@ -115,6 +115,12 @@ export class RecipeSageMealPlanView extends LitElement {
   }
 
   protected updated(changed: Map<string, unknown>): void {
+    if (changed.has("adding") && this.adding) {
+      // The form opens at the top of the day; put the cursor in it so it can't be missed.
+      const input = this.shadowRoot?.querySelector<HTMLInputElement>("form.add input");
+      input?.focus();
+      input?.scrollIntoView?.({ block: "nearest" });
+    }
     if ((changed.has("hass") || changed.has("config")) && this.hass && this.config && !this.started) {
       this.started = true;
       void this.start();
@@ -367,6 +373,7 @@ export class RecipeSageMealPlanView extends LitElement {
             +
           </button>
         </header>
+        ${this.adding === day.date ? this.renderAdd(day.date) : nothing}
         ${day.meals.map(
           (group) => html`
             <div
@@ -382,7 +389,6 @@ export class RecipeSageMealPlanView extends LitElement {
             </div>
           `,
         )}
-        ${this.adding === day.date ? this.renderAdd(day.date) : nothing}
       </section>
     `;
   }

@@ -37,3 +37,10 @@ Never call `upsert*` or the deprecated single-item update.
   - For meal plan items, a change to any field in that window is lost, because the API replaces the whole item.
   - Both go in `docs/usage.md`.
 - Each write costs an extra read. Writes are user-paced, so the cost doesn't matter. On rate-limited hosted instances, batch services do one refetch per list, not one per item.
+
+## Implementation notes (phase 3, 2026-12-01)
+
+- **Refetch after the write too.** The gateway reads the list or plan again after writing. That tells it the new items' IDs and the exact after-state, including `updatedAt`, which undo uses to detect later changes. So each write costs two reads, not one.
+- **Finding new IDs:** new IDs are the items that appear in the after-read but weren't in the before-read and whose title matches one that was sent. An item another client added in that window is only mistaken for ours if it has the same title.
+- **Meal plan date window:** meal plan items can only be fetched by date range. The gateway looks from 180 days before today to 400 days after. Items outside that window can't be changed or undone, and the gateway reports them as conflicts.
+- **Echoes:** each write's `reference` is remembered for five minutes, so the realtime listener can flag RecipeSage's message about that write as an echo of our own change.

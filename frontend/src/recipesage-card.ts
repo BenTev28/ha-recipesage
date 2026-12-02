@@ -12,6 +12,7 @@ import { property, state } from "lit/decorators.js";
 import { RecipeSageCardEditor } from "./recipesage-card-editor";
 import { defineOnce, whenHomeAssistantReady } from "./define";
 import { RecipeSageRecipesView } from "./recipes-view";
+import { RecipeSageShoppingListView } from "./shopping-list-view";
 import type { Account, HomeAssistant, RecipeSageCardConfig } from "./types";
 
 export class RecipeSageCard extends LitElement {
@@ -36,7 +37,7 @@ export class RecipeSageCard extends LitElement {
   }
 
   getCardSize(): number {
-    return this.view === "recipes" ? 8 : 2;
+    return this.view === "overview" ? 2 : 8;
   }
 
   private get view() {
@@ -75,6 +76,9 @@ export class RecipeSageCard extends LitElement {
   private renderBody() {
     if (this.view === "recipes") {
       return html`<recipesage-recipes-view .hass=${this.hass} .config=${this.config}></recipesage-recipes-view>`;
+    }
+    if (this.view === "shopping_list") {
+      return html`<recipesage-shopping-list-view .hass=${this.hass} .config=${this.config}></recipesage-shopping-list-view>`;
     }
     if (this.error) return html`<p class="error">${this.error}</p>`;
     if (this.accounts === undefined) return html`<p>Loading…</p>`;
@@ -126,12 +130,14 @@ declare global {
   interface HTMLElementTagNameMap {
     "recipesage-card": RecipeSageCard;
     "recipesage-recipes-view": RecipeSageRecipesView;
+    "recipesage-shopping-list-view": RecipeSageShoppingListView;
   }
 }
 
 void whenHomeAssistantReady().then(() => {
   defineOnce("recipesage-card-editor", RecipeSageCardEditor);
   defineOnce("recipesage-recipes-view", RecipeSageRecipesView);
+  defineOnce("recipesage-shopping-list-view", RecipeSageShoppingListView);
   defineOnce("recipesage-card", RecipeSageCard);
 });
 

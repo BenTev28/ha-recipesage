@@ -15,3 +15,7 @@ updates:
     groups:
       card-dependencies:
         patterns: ["*"]
+    ignore:
+      # TypeScript 7 has no JavaScript API, which @rollup/plugin-typescript needs.
+      - dependency-name: typescript
+        versions: [">=7"]

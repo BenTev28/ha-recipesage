@@ -4,15 +4,16 @@ from __future__ import annotations
 
 from typing import Any
 
+from homeassistant.components.todo import DOMAIN as TODO_DOMAIN
 from homeassistant.config_entries import ConfigEntryState
 from homeassistant.const import ATTR_CONFIG_ENTRY_ID, ATTR_ENTITY_ID
 from homeassistant.core import HomeAssistant, ServiceCall, ServiceResponse, SupportsResponse, callback
 from homeassistant.exceptions import HomeAssistantError, ServiceValidationError
-from homeassistant.helpers import config_validation as cv, entity_registry as er
+from homeassistant.helpers import config_validation as cv, entity_registry as er, service as service_helper
 import voluptuous as vol
 
 from .api import RecipeSageError
-from .const import DOMAIN
+from .const import DOMAIN, KIND_MEAL_PLAN, KIND_SHOPPING_LIST
 from .coordinator import RecipeSageConfigEntry
 from .models import RecipeSummary
 
@@ -20,6 +21,9 @@ ATTR_RECIPE_ID = "recipe_id"
 ATTR_QUERY = "query"
 ATTR_LABEL = "label"
 ATTR_FRIEND = "friend"
+ATTR_JOURNAL_ID = "journal_id"
+ATTR_LIMIT = "limit"
+ATTR_KIND = "kind"
 
 GET_RECIPE_SCHEMA = vol.All(
     vol.Schema(
@@ -39,6 +43,48 @@ SEARCH_RECIPES_SCHEMA = vol.Schema(
         vol.Optional(ATTR_FRIEND): cv.string,
     }
 )
+
+
+UNDO_SCHEMA = vol.Schema({vol.Optional(ATTR_CONFIG_ENTRY_ID): cv.string, vol.Optional(ATTR_JOURNAL_ID): cv.string})
+AUDIT_LOG_SCHEMA = vol.Schema(
+    {
+        vol.Optional(ATTR_CONFIG_ENTRY_ID): cv.string,
+        vol.Optional(ATTR_LIMIT, default=50): vol.All(vol.Coerce(int), vol.Range(min=1, max=1000)),
+        vol.Optional(ATTR_KIND): vol.In([KIND_SHOPPING_LIST, KIND_MEAL_PLAN]),
+    }
+)
+
+
+SHOPPING_ITEM = vol.Any(cv.string, vol.Schema({vol.Required("title"): cv.string, vol.Optional("category"): cv.string}))
+SHOPPING_ENTITY_SERVICES: list[tuple[str, str, dict[Any, Any]]] = [
+    ("add_shopping_items", "async_add_items", {vol.Required("items"): vol.All(cv.ensure_list, [SHOPPING_ITEM])}),
+    (
+        "update_shopping_item",
+        "async_service_update_item",
+        {
+            vol.Required("item"): cv.string,
+            vol.Optional("title"): vol.All(cv.string, vol.Length(min=1, max=254)),
+            vol.Optional("completed"): cv.boolean,
+            vol.Optional("category"): vol.All(cv.string, vol.Length(min=1)),
+        },
+    ),
+    (
+        "check_shopping_items",
+        "async_service_check_items",
+        {
+            vol.Required("items"): vol.All(cv.ensure_list, [cv.string]),
+            vol.Optional("checked", default=True): cv.boolean,
+        },
+    ),
+    (
+        "delete_shopping_items",
+        "async_service_delete_items",
+        {
+            vol.Optional("items"): vol.All(cv.ensure_list, [cv.string]),
+            vol.Optional("checked", default=False): cv.boolean,
+        },
+    ),
+]
 
 
 def loaded_entry(hass: HomeAssistant, entry_id: str | None) -> RecipeSageConfigEntry:
@@ -106,6 +152,24 @@ async def _search_recipes(call: ServiceCall) -> ServiceResponse:
     return {"recipes": recipes}
 
 
+async def present_journal(hass: HomeAssistant, entries: list[dict[str, Any]]) -> list[dict[str, Any]]:
+    """Journal entries for people: adds each HA user's name."""
+    names = {user.id: user.name for user in await hass.auth.async_get_users()}
+    return [{**e, "user_name": names.get(e.get("user_id")) if e.get("user_id") else None} for e in entries]
+
+
+async def _undo(call: ServiceCall) -> ServiceResponse:
+    entry = loaded_entry(call.hass, call.data.get(ATTR_CONFIG_ENTRY_ID))
+    journal = await entry.runtime_data.gateway.async_undo(call.data.get(ATTR_JOURNAL_ID), call.context)
+    return (await present_journal(call.hass, [journal]))[0]
+
+
+async def _get_audit_log(call: ServiceCall) -> ServiceResponse:
+    entry = loaded_entry(call.hass, call.data.get(ATTR_CONFIG_ENTRY_ID))
+    entries = entry.runtime_data.journal.entries(call.data[ATTR_LIMIT], call.data.get(ATTR_KIND))
+    return {"entries": await present_journal(call.hass, entries)}
+
+
 @callback
 def async_register_services(hass: HomeAssistant) -> None:
     hass.services.async_register(
@@ -114,3 +178,18 @@ def async_register_services(hass: HomeAssistant) -> None:
     hass.services.async_register(
         DOMAIN, "search_recipes", _search_recipes, schema=SEARCH_RECIPES_SCHEMA, supports_response=SupportsResponse.ONLY
     )
+    hass.services.async_register(DOMAIN, "undo", _undo, schema=UNDO_SCHEMA, supports_response=SupportsResponse.OPTIONAL)
+    hass.services.async_register(
+        DOMAIN, "get_audit_log", _get_audit_log, schema=AUDIT_LOG_SCHEMA, supports_response=SupportsResponse.ONLY
+    )
+    for name, func, schema in SHOPPING_ENTITY_SERVICES:
+        # Targets the integration's to-do entities; each runs through the write gateway as the caller.
+        service_helper.async_register_platform_entity_service(
+            hass,
+            DOMAIN,
+            name,
+            entity_domain=TODO_DOMAIN,
+            schema=schema,
+            func=func,
+            supports_response=SupportsResponse.OPTIONAL,
+        )

@@ -17,7 +17,15 @@ from urllib.parse import urlsplit, urlunsplit
 
 import aiohttp
 
-from .models import Friend, Recipe, RecipeSummary
+from .models import (
+    Friend,
+    MealPlan,
+    MealPlanItem,
+    Recipe,
+    RecipeSummary,
+    ShoppingList,
+    ShoppingListItem,
+)
 
 _LOGGER = logging.getLogger(__name__)
 
@@ -31,6 +39,8 @@ GET_RECIPE_PATH = f"{COMPAT_PREFIX}/recipes/getRecipe"
 SEARCH_RECIPES_PATH = f"{COMPAT_PREFIX}/recipes/searchRecipes"
 GET_LABELS_PATH = f"{COMPAT_PREFIX}/labels/getLabels"
 GET_FRIENDS_PATH = f"{COMPAT_PREFIX}/users/getMyFriends"
+SHOPPING = f"{COMPAT_PREFIX}/shoppingLists"
+MEAL_PLANS = f"{COMPAT_PREFIX}/mealPlans"
 
 RECIPE_PAGE_SIZE = 200  # the API's maximum
 MAX_RECIPES = 10_000  # stop paging past this; protects HA's memory on very large collections
@@ -312,3 +322,107 @@ class RecipeSageClient:
         if not isinstance(friends, list):
             raise ApiError("unexpected getMyFriends response")
         return sorted(_parse(Friend.from_api, friends, "getMyFriends"), key=lambda f: f.name.casefold())
+
+    # Shopping lists and meal plans. Lists and plans themselves are never
+    # created or deleted (docs/REQUIREMENTS.md); only their items change.
+    # Writes are only ever made through gateway.WriteGateway, which checks
+    # permissions and conflicts and journals every change (decision 0003).
+
+    async def _list(
+        self, path: str, params: dict[str, Any] | None, parser: Callable[[dict[str, Any]], Any]
+    ) -> list[Any]:
+        data = await self._request("GET", path, params=params)
+        if not isinstance(data, list):
+            raise ApiError(f"unexpected {path.rsplit('/', 1)[-1]} response")
+        return _parse(parser, data, path.rsplit("/", 1)[-1])
+
+    async def get_shopping_lists(self) -> list[ShoppingList]:
+        return await self._list(f"{SHOPPING}/getShoppingLists", None, ShoppingList.from_api)
+
+    async def get_shopping_list_items(self, list_id: str) -> list[ShoppingListItem]:
+        return await self._list(
+            f"{SHOPPING}/getShoppingListItems", {"shoppingListId": list_id}, ShoppingListItem.from_api
+        )
+
+    async def create_shopping_list_items(self, list_id: str, items: list[dict[str, Any]], reference: str) -> None:
+        """`items`: title, recipe_id, and optionally completed and category."""
+        payload = [
+            {
+                "title": item["title"],
+                "recipeId": item.get("recipe_id"),
+                **({"completed": item["completed"]} if "completed" in item else {}),
+                **({"categoryTitle": item["category"]} if item.get("category") else {}),
+            }
+            for item in items
+        ]
+        await self._request(
+            "POST",
+            f"{SHOPPING}/createShoppingListItems",
+            json={"shoppingListId": list_id, "items": payload, "reference": reference},
+        )
+
+    async def update_shopping_list_items(
+        self, list_id: str, changes: dict[str, dict[str, Any]], reference: str
+    ) -> None:
+        """Partial update: only the fields given per item ID change."""
+        names = {"title": "title", "completed": "completed", "category": "categoryTitle", "recipe_id": "recipeId"}
+        payload = [{"id": item_id, **{names[k]: v for k, v in fields.items()}} for item_id, fields in changes.items()]
+        await self._request(
+            "POST",
+            f"{SHOPPING}/updateShoppingListItems",
+            json={"shoppingListId": list_id, "items": payload, "reference": reference},
+        )
+
+    async def delete_shopping_list_items(self, list_id: str, item_ids: list[str], reference: str) -> None:
+        await self._request(
+            "POST",
+            f"{SHOPPING}/deleteShoppingListItems",
+            json={"shoppingListId": list_id, "ids": item_ids, "reference": reference},
+        )
+
+    async def get_meal_plans(self) -> list[MealPlan]:
+        return await self._list(f"{MEAL_PLANS}/getMealPlans", None, MealPlan.from_api)
+
+    async def get_meal_plan_items(self, plan_id: str, start: str, end: str) -> list[MealPlanItem]:
+        """Items scheduled between `start` and `end` (YYYY-MM-DD, inclusive)."""
+        return await self._list(
+            f"{MEAL_PLANS}/getMealPlanItemsByDateRange",
+            {"mealPlanId": plan_id, "startDate": start, "endDate": end},
+            MealPlanItem.from_api,
+        )
+
+    @staticmethod
+    def _meal_payload(fields: dict[str, Any]) -> dict[str, Any]:
+        return {
+            "title": fields["title"],
+            "scheduledDate": fields["date"],
+            "meal": fields["meal"],
+            "recipeId": fields.get("recipe_id"),
+            "notes": fields.get("notes") or "",
+        }
+
+    async def create_meal_plan_items(self, plan_id: str, items: list[dict[str, Any]], reference: str) -> None:
+        await self._request(
+            "POST",
+            f"{MEAL_PLANS}/createMealPlanItems",
+            json={"mealPlanId": plan_id, "items": [self._meal_payload(i) for i in items], "reference": reference},
+        )
+
+    async def update_meal_plan_items(self, plan_id: str, items: dict[str, dict[str, Any]], reference: str) -> None:
+        """Full replace (the API requires every field), so callers pass complete items."""
+        await self._request(
+            "POST",
+            f"{MEAL_PLANS}/updateMealPlanItems",
+            json={
+                "mealPlanId": plan_id,
+                "items": [{"id": item_id, **self._meal_payload(f)} for item_id, f in items.items()],
+                "reference": reference,
+            },
+        )
+
+    async def delete_meal_plan_items(self, plan_id: str, item_ids: list[str], reference: str) -> None:
+        await self._request(
+            "POST",
+            f"{MEAL_PLANS}/deleteMealPlanItems",
+            json={"mealPlanId": plan_id, "ids": item_ids, "reference": reference},
+        )

@@ -39,6 +39,7 @@ READ_ONLY_ROUTES = {
     "/api/compat/v2/recipes/getRecipe",
     "/api/compat/v2/recipes/searchRecipes",
     "/api/compat/v2/labels/getLabels",
+    "/api/compat/v2/shoppingLists/getShoppingLists",
 }
 
 
@@ -269,6 +270,8 @@ async def test_card_commands(hass: HomeAssistant, hass_ws_client, loaded: MockCo
 
 async def test_options_flow(hass: HomeAssistant, loaded: MockConfigEntry) -> None:
     result = await hass.config_entries.options.async_init(loaded.entry_id)
+    assert result["type"] is FlowResultType.MENU
+    result = await hass.config_entries.options.async_configure(result["flow_id"], {"next_step_id": "pick_lists"})
     assert result["type"] is FlowResultType.FORM
     result = await hass.config_entries.options.async_configure(
         result["flow_id"], {CONF_LABEL_LISTS: ["Dinner"], CONF_FRIEND_LISTS: [FRIEND_ID]}

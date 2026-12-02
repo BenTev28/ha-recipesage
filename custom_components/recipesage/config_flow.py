@@ -13,6 +13,9 @@ from homeassistant.core import callback
 from homeassistant.data_entry_flow import AbortFlow
 from homeassistant.helpers.aiohttp_client import async_get_clientsession
 from homeassistant.helpers.selector import (
+    NumberSelector,
+    NumberSelectorConfig,
+    NumberSelectorMode,
     SelectOptionDict,
     SelectSelector,
     SelectSelectorConfig,
@@ -34,7 +37,19 @@ from .api import (
     RecipeSageError,
     discover_api_base,
 )
-from .const import CONF_FRIEND_LISTS, CONF_LABEL_LISTS, CONF_USER_ID, DOMAIN
+from .const import (
+    CONF_ALLOW_AUTOMATIONS,
+    CONF_AUDIT_MAX_ENTRIES,
+    CONF_AUDIT_RETENTION_DAYS,
+    CONF_FRIEND_LISTS,
+    CONF_LABEL_LISTS,
+    CONF_MEAL_PLAN_WRITERS,
+    CONF_SHOPPING_LIST_WRITERS,
+    CONF_USER_ID,
+    DEFAULT_AUDIT_MAX_ENTRIES,
+    DEFAULT_AUDIT_RETENTION_DAYS,
+    DOMAIN,
+)
 from .coordinator import RecipeSageConfigEntry
 
 _LOGGER = logging.getLogger(__name__)
@@ -176,14 +191,21 @@ class RecipeSageConfigFlow(ConfigFlow, domain=DOMAIN):
 
 
 class RecipeSageOptionsFlow(OptionsFlow):
-    """Choose which labels and friends get their own recipe pick list."""
+    """Pick lists, permissions and audit history settings."""
 
     async def async_step_init(self, user_input: dict[str, Any] | None = None) -> ConfigFlowResult:
-        entry: RecipeSageConfigEntry = self.config_entry
-        if entry.state is not ConfigEntryState.LOADED:
+        if self.config_entry.state is not ConfigEntryState.LOADED:
             return self.async_abort(reason="not_loaded")
+        return self.async_show_menu(step_id="init", menu_options=["pick_lists", "permissions", "history"])
+
+    def _save(self, user_input: dict[str, Any]) -> ConfigFlowResult:
+        return self.async_create_entry(data={**self.config_entry.options, **user_input})
+
+    async def async_step_pick_lists(self, user_input: dict[str, Any] | None = None) -> ConfigFlowResult:
+        """Choose which labels and friends get their own recipe pick list."""
+        entry: RecipeSageConfigEntry = self.config_entry
         if user_input is not None:
-            return self.async_create_entry(data={**entry.options, **user_input})
+            return self._save(user_input)
         book = entry.runtime_data.recipes.data
         label_options = [SelectOptionDict(value=label, label=label) for label in book.labels]
         friend_options = [SelectOptionDict(value=friend.id, label=friend.name) for friend in book.friends]
@@ -202,4 +224,50 @@ class RecipeSageOptionsFlow(OptionsFlow):
             CONF_LABEL_LISTS: [v for v in entry.options.get(CONF_LABEL_LISTS, []) if v in book.labels],
             CONF_FRIEND_LISTS: [v for v in entry.options.get(CONF_FRIEND_LISTS, []) if book.friend(v)],
         }
-        return self.async_show_form(step_id="init", data_schema=self.add_suggested_values_to_schema(schema, current))
+        return self.async_show_form(
+            step_id="pick_lists", data_schema=self.add_suggested_values_to_schema(schema, current)
+        )
+
+    async def async_step_permissions(self, user_input: dict[str, Any] | None = None) -> ConfigFlowResult:
+        """Which HA users may change shopping lists and meal plans (docs/decisions/0004)."""
+        if user_input is not None:
+            return self._save(user_input)
+        users = [u for u in await self.hass.auth.async_get_users() if not u.system_generated and u.is_active]
+        user_options = [SelectOptionDict(value=u.id, label=u.name or u.id) for u in users]
+        admins = [u.id for u in users if u.is_admin]
+        options = self.config_entry.options
+        known = {u.id for u in users}
+        current = {
+            CONF_SHOPPING_LIST_WRITERS: [i for i in options.get(CONF_SHOPPING_LIST_WRITERS, admins) if i in known],
+            CONF_MEAL_PLAN_WRITERS: [i for i in options.get(CONF_MEAL_PLAN_WRITERS, admins) if i in known],
+            CONF_ALLOW_AUTOMATIONS: options.get(CONF_ALLOW_AUTOMATIONS, True),
+        }
+        users_selector = SelectSelector(SelectSelectorConfig(options=user_options, multiple=True))
+        schema = vol.Schema(
+            {
+                vol.Optional(CONF_SHOPPING_LIST_WRITERS, default=[]): users_selector,
+                vol.Optional(CONF_MEAL_PLAN_WRITERS, default=[]): users_selector,
+                vol.Required(CONF_ALLOW_AUTOMATIONS): bool,
+            }
+        )
+        return self.async_show_form(
+            step_id="permissions", data_schema=self.add_suggested_values_to_schema(schema, current)
+        )
+
+    async def async_step_history(self, user_input: dict[str, Any] | None = None) -> ConfigFlowResult:
+        """How much of the audit log (and so of undo) to keep."""
+        if user_input is not None:
+            return self._save({k: int(v) for k, v in user_input.items()})
+        options = self.config_entry.options
+        schema = vol.Schema(
+            {
+                vol.Required(
+                    CONF_AUDIT_MAX_ENTRIES, default=options.get(CONF_AUDIT_MAX_ENTRIES, DEFAULT_AUDIT_MAX_ENTRIES)
+                ): NumberSelector(NumberSelectorConfig(min=50, max=10000, step=50, mode=NumberSelectorMode.BOX)),
+                vol.Required(
+                    CONF_AUDIT_RETENTION_DAYS,
+                    default=options.get(CONF_AUDIT_RETENTION_DAYS, DEFAULT_AUDIT_RETENTION_DAYS),
+                ): NumberSelector(NumberSelectorConfig(min=1, max=3650, step=1, mode=NumberSelectorMode.BOX)),
+            }
+        )
+        return self.async_show_form(step_id="history", data_schema=schema)

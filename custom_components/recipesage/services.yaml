@@ -31,3 +31,98 @@ search_recipes:
       selector:
         config_entry:
           integration: recipesage
+
+undo:
+  fields:
+    journal_id:
+      selector:
+        text:
+    config_entry_id:
+      selector:
+        config_entry:
+          integration: recipesage
+
+get_audit_log:
+  fields:
+    limit:
+      default: 50
+      selector:
+        number:
+          min: 1
+          max: 1000
+          mode: box
+    kind:
+      selector:
+        select:
+          options:
+            - shopping_list
+            - meal_plan
+          translation_key: kind
+    config_entry_id:
+      selector:
+        config_entry:
+          integration: recipesage
+
+add_shopping_items:
+  target:
+    entity:
+      integration: recipesage
+      domain: todo
+  fields:
+    items:
+      required: true
+      example: '["Milk", {"title": "Basil", "category": "Produce"}]'
+      selector:
+        object:
+
+update_shopping_item:
+  target:
+    entity:
+      integration: recipesage
+      domain: todo
+  fields:
+    item:
+      required: true
+      example: "Milk"
+      selector:
+        text:
+    title:
+      selector:
+        text:
+    completed:
+      selector:
+        boolean:
+    category:
+      selector:
+        text:
+
+check_shopping_items:
+  target:
+    entity:
+      integration: recipesage
+      domain: todo
+  fields:
+    items:
+      required: true
+      example: '["Milk", "Eggs"]'
+      selector:
+        object:
+    checked:
+      default: true
+      selector:
+        boolean:
+
+delete_shopping_items:
+  target:
+    entity:
+      integration: recipesage
+      domain: todo
+  fields:
+    items:
+      example: '["Milk"]'
+      selector:
+        object:
+    checked:
+      default: false
+      selector:
+        boolean:

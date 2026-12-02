@@ -1,5 +1,6 @@
 [tool.pytest.ini_options]
 asyncio_mode = "auto"
+markers = ["realtime: run the realtime websocket listener in this test"]
 asyncio_default_fixture_loop_scope = "function"
 testpaths = ["tests"]
 

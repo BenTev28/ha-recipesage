@@ -44,3 +44,15 @@ The requirements ask for per-user write permissions, an audit log, and undo for 
 
 - RecipeSage's own apps never see the permissions. Anyone with the RecipeSage login can still do anything there.
 - Undoing a delete can't restore the item's original ID or creator. The recreated item's creator is the account HA acts as, and `docs/usage.md` says so.
+
+## Implementation notes (phase 3, 2026-12-01)
+
+- **Options:** options are split into three screens: recipe pick lists, who can make changes, and change history. Until the "who can make changes" form is saved, HA administrators can write and other users can't. Once it's saved, only the users ticked can, administrators included.
+- **Undo, "last":** `last` means the caller's own most recent change that is still undoable. For automations, which have no user, it's the last change made by an automation.
+- **Undo, conflicts:** an undo is refused if any item it would touch has a different `updatedAt` from the one recorded after the original change.
+- **Undo, limits:**
+  - An undo can't itself be undone.
+  - A change that was refused, failed, or already undone can't be undone.
+  - An add whose new items couldn't be identified can't be undone.
+- **Categories:** RecipeSage's API can't clear a shopping item's category, only replace it. So undoing a change that set a category on an item that had none leaves the new category in place.
+- **Undo from the card:** card commands run as the viewing HA user, so the same permissions apply.

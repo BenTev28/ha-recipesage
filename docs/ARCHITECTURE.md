@@ -1,6 +1,6 @@
 # Architecture
 
-This is the design for the features in [REQUIREMENTS.md](REQUIREMENTS.md). Phases 1 and 2 are built: the API client, config flow, session coordinator, diagnostics, the card shell, and the read-only recipe book (pick lists, `get_recipe` and `search_recipes`, the card's recipes view). Everything else is still the target, and each part lands in the phase noted next to it. Decisions with lasting consequences are recorded in [decisions/](decisions/).
+This is the design for the features in [REQUIREMENTS.md](REQUIREMENTS.md). Phases 1–4 are built: the API client, config flow, session coordinator, diagnostics, the card shell, the read-only recipe book (pick lists, `get_recipe` and `search_recipes`, the card's recipes view), and the write-safety layer (write gateway, permissions, audit journal, undo, realtime listener). Phase 4 adds shopping lists (to-do entities, services, the card's shopping list view, external-change events). Everything else is still the target, and each part lands in the phase noted next to it. Decisions with lasting consequences are recorded in [decisions/](decisions/).
 
 ## Ground rules
 

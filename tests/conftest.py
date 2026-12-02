@@ -123,14 +123,20 @@ def auto_enable_custom_integrations(enable_custom_integrations):
 
 
 def mock_server(
-    aioclient_mock: AiohttpClientMocker, api: str = API, user_id: str = USER_ID, token: str = TOKEN
+    aioclient_mock: AiohttpClientMocker,
+    api: str = API,
+    user_id: str = USER_ID,
+    token: str = TOKEN,
+    shopping: bool = True,
 ) -> None:
-    """A healthy RecipeSage API at `api`."""
+    """A healthy RecipeSage API at `api`. `shopping=False` leaves the shopping list routes to the test."""
     aioclient_mock.get(f"{api}/openapi.json", json=SPEC)
     aioclient_mock.post(f"{api}/compat/v2/users/login", json={"token": token, "userId": user_id, "email": EMAIL})
     aioclient_mock.get(f"{api}/compat/v2/users/getMe", json={"id": user_id, "name": NAME, "handle": None})
     aioclient_mock.get(f"{api}/compat/v2/users/validateSession", json="Valid")
     aioclient_mock.post(f"{api}/compat/v2/users/logout", json="Ok")
+    if shopping:
+        aioclient_mock.get(f"{api}/compat/v2/shoppingLists/getShoppingLists", json=[])
     aioclient_mock.post(f"{api}/compat/v2/recipes/getRecipes", side_effect=_get_recipes)
     aioclient_mock.get(f"{api}/compat/v2/recipes/getRecipe", side_effect=_get_recipe)
     aioclient_mock.post(f"{api}/compat/v2/recipes/searchRecipes", side_effect=_search)
@@ -148,6 +154,16 @@ def mock_server(
             "outgoingRequests": [],
         },
     )
+
+
+@pytest.fixture(autouse=True)
+def no_realtime(request: pytest.FixtureRequest) -> Generator[None]:
+    """Don't open the realtime websocket in tests, except where a test asks for it."""
+    if "realtime" in request.keywords:
+        yield
+        return
+    with patch("custom_components.recipesage.realtime.RealtimeListener.start"):
+        yield
 
 
 @pytest.fixture

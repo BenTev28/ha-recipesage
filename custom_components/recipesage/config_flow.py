@@ -7,11 +7,19 @@ import logging
 from typing import Any
 from urllib.parse import urlsplit
 
-from homeassistant.config_entries import ConfigFlow, ConfigFlowResult
+from homeassistant.config_entries import ConfigEntryState, ConfigFlow, ConfigFlowResult, OptionsFlow
 from homeassistant.const import CONF_EMAIL, CONF_PASSWORD, CONF_TOKEN, CONF_URL, CONF_VERIFY_SSL
+from homeassistant.core import callback
 from homeassistant.data_entry_flow import AbortFlow
 from homeassistant.helpers.aiohttp_client import async_get_clientsession
-from homeassistant.helpers.selector import TextSelector, TextSelectorConfig, TextSelectorType
+from homeassistant.helpers.selector import (
+    SelectOptionDict,
+    SelectSelector,
+    SelectSelectorConfig,
+    TextSelector,
+    TextSelectorConfig,
+    TextSelectorType,
+)
 import voluptuous as vol
 
 from .api import (
@@ -26,7 +34,8 @@ from .api import (
     RecipeSageError,
     discover_api_base,
 )
-from .const import CONF_USER_ID, DOMAIN
+from .const import CONF_FRIEND_LISTS, CONF_LABEL_LISTS, CONF_USER_ID, DOMAIN
+from .coordinator import RecipeSageConfigEntry
 
 _LOGGER = logging.getLogger(__name__)
 
@@ -69,6 +78,11 @@ class RecipeSageConfigFlow(ConfigFlow, domain=DOMAIN):
     """Add a RecipeSage account."""
 
     VERSION = 1
+
+    @staticmethod
+    @callback
+    def async_get_options_flow(config_entry: RecipeSageConfigEntry) -> RecipeSageOptionsFlow:
+        return RecipeSageOptionsFlow()
 
     async def _login(
         self, url: str, email: str, password: str, verify_ssl: bool
@@ -159,3 +173,33 @@ class RecipeSageConfigFlow(ConfigFlow, domain=DOMAIN):
             errors=errors,
             description_placeholders={"account": entry.title},
         )
+
+
+class RecipeSageOptionsFlow(OptionsFlow):
+    """Choose which labels and friends get their own recipe pick list."""
+
+    async def async_step_init(self, user_input: dict[str, Any] | None = None) -> ConfigFlowResult:
+        entry: RecipeSageConfigEntry = self.config_entry
+        if entry.state is not ConfigEntryState.LOADED:
+            return self.async_abort(reason="not_loaded")
+        if user_input is not None:
+            return self.async_create_entry(data={**entry.options, **user_input})
+        book = entry.runtime_data.recipes.data
+        label_options = [SelectOptionDict(value=label, label=label) for label in book.labels]
+        friend_options = [SelectOptionDict(value=friend.id, label=friend.name) for friend in book.friends]
+        schema = vol.Schema(
+            {
+                vol.Optional(CONF_LABEL_LISTS, default=[]): SelectSelector(
+                    SelectSelectorConfig(options=label_options, multiple=True)
+                ),
+                vol.Optional(CONF_FRIEND_LISTS, default=[]): SelectSelector(
+                    SelectSelectorConfig(options=friend_options, multiple=True)
+                ),
+            }
+        )
+        # Drop saved choices for labels or friends that no longer exist.
+        current = {
+            CONF_LABEL_LISTS: [v for v in entry.options.get(CONF_LABEL_LISTS, []) if v in book.labels],
+            CONF_FRIEND_LISTS: [v for v in entry.options.get(CONF_FRIEND_LISTS, []) if book.friend(v)],
+        }
+        return self.async_show_form(step_id="init", data_schema=self.add_suggested_values_to_schema(schema, current))

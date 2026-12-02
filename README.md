@@ -2,7 +2,7 @@
 
 A Home Assistant integration for the [RecipeSage](https://github.com/julianpoy/RecipeSage) recipe manager, self-hosted or hosted.
 
-> **Early development.** The first beta connects your RecipeSage account. Recipes, shopping lists and meal plans are being built in phases.
+> **Early development.** The betas connect your RecipeSage account and show your recipe book. Shopping lists and meal plans are being built in phases.
 
 This is an unofficial, community project. It isn't affiliated with or endorsed by RecipeSage.
 

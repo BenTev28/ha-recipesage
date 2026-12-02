@@ -7,7 +7,7 @@ from unittest.mock import patch
 
 import pytest
 from pytest_homeassistant_custom_component.common import MockConfigEntry
-from pytest_homeassistant_custom_component.test_util.aiohttp import AiohttpClientMocker
+from pytest_homeassistant_custom_component.test_util.aiohttp import AiohttpClientMocker, AiohttpClientMockResponse
 
 from custom_components.recipesage.const import CONF_USER_ID, DOMAIN
 
@@ -30,7 +30,89 @@ SPEC_PATHS = [
     "/compat/v2/users/validateSession",
     "/compat/v2/users/getMe",
     "/compat/v2/shoppingLists/getShoppingLists",
+    "/compat/v2/recipes/getRecipes",
+    "/compat/v2/recipes/getRecipe",
+    "/compat/v2/recipes/searchRecipes",
+    "/compat/v2/labels/getLabels",
+    "/compat/v2/users/getMyFriends",
 ]
+
+# A small made-up recipe book. Two recipes share a title on purpose.
+FRIEND_ID = "00000000-0000-4000-8000-0000000000f1"
+FRIEND_NAME = "Sam"
+RECIPE_IDS = {
+    "soup": "00000000-0000-4000-8000-0000000000a1",
+    "bread": "00000000-0000-4000-8000-0000000000a2",
+    "bread2": "00000000-0000-4000-8000-0000000000a3",
+    "friend_pie": "00000000-0000-4000-8000-0000000000b1",
+}
+
+
+def _summary(rid: str, title: str, labels: list[str], owner: str = USER_ID, owner_name: str = NAME) -> dict:
+    return {
+        "id": rid,
+        "userId": owner,
+        "fromUserId": None,
+        "title": title,
+        "description": "",
+        "yield": "",
+        "activeTime": "",
+        "totalTime": "",
+        "source": "",
+        "url": "",
+        "folder": "main",
+        "createdAt": "2026-01-01T00:00:00.000Z",
+        "updatedAt": "2026-01-02T00:00:00.000Z",
+        "lastMadeAt": None,
+        "rating": None,
+        "recipeLabels": [{"label": {"title": label}} for label in labels],
+        "recipeImages": [],
+        "fromUser": None,
+        "user": {"id": owner, "name": owner_name, "handle": None},
+    }
+
+
+OWN_RECIPES = [
+    _summary(RECIPE_IDS["bread"], "Bread", ["Baking"]),
+    _summary(RECIPE_IDS["bread2"], "Bread", ["Baking", "Quick"]),
+    _summary(RECIPE_IDS["soup"], "Lentil soup", ["Dinner"]),
+]
+FRIEND_RECIPES = [_summary(RECIPE_IDS["friend_pie"], "Apple pie", ["Baking"], FRIEND_ID, FRIEND_NAME)]
+FULL_RECIPE = {
+    **OWN_RECIPES[2],
+    "description": "A weeknight soup.",
+    "yield": "4 servings",
+    "ingredients": "[Soup]\n1 cup lentils\n\n  2 carrots  \n",
+    "instructions": "Rinse the lentils.\n\nSimmer for 30 minutes.",
+    "notes": "",
+}
+
+
+async def _get_recipes(method, url, data):
+    if data and data.get("userIds") == [FRIEND_ID]:
+        recipes = FRIEND_RECIPES
+    elif data and data.get("userIds"):
+        recipes = []
+    else:
+        recipes = OWN_RECIPES
+    offset, limit = data["offset"], data["limit"]
+    return AiohttpClientMockResponse(
+        method, url, json={"recipes": recipes[offset : offset + limit], "totalCount": len(recipes)}
+    )
+
+
+async def _get_recipe(method, url, data):
+    if url.query.get("id") == FULL_RECIPE["id"]:
+        return AiohttpClientMockResponse(method, url, json=FULL_RECIPE)
+    return AiohttpClientMockResponse(method, url, status=404, json={"message": "not found"})
+
+
+async def _search(method, url, data):
+    term = data["searchTerm"].casefold()
+    pool = FRIEND_RECIPES if data.get("userIds") == [FRIEND_ID] else OWN_RECIPES
+    return AiohttpClientMockResponse(method, url, json={"recipes": [r for r in pool if term in r["title"].casefold()]})
+
+
 SPEC = {"openapi": "3.1.0", "info": {"title": "RecipeSage API"}, "paths": {p: {} for p in SPEC_PATHS}}
 
 
@@ -49,6 +131,23 @@ def mock_server(
     aioclient_mock.get(f"{api}/compat/v2/users/getMe", json={"id": user_id, "name": NAME, "handle": None})
     aioclient_mock.get(f"{api}/compat/v2/users/validateSession", json="Valid")
     aioclient_mock.post(f"{api}/compat/v2/users/logout", json="Ok")
+    aioclient_mock.post(f"{api}/compat/v2/recipes/getRecipes", side_effect=_get_recipes)
+    aioclient_mock.get(f"{api}/compat/v2/recipes/getRecipe", side_effect=_get_recipe)
+    aioclient_mock.post(f"{api}/compat/v2/recipes/searchRecipes", side_effect=_search)
+    aioclient_mock.get(
+        f"{api}/compat/v2/labels/getLabels",
+        json=[{"id": f"l{i}", "title": t} for i, t in enumerate(["Dinner", "Baking", "Quick"])],
+    )
+    aioclient_mock.get(
+        f"{api}/compat/v2/users/getMyFriends",
+        json={
+            "friends": [
+                {"id": FRIEND_ID, "name": FRIEND_NAME, "handle": None, "enableProfile": True, "profileImages": []}
+            ],
+            "incomingRequests": [],
+            "outgoingRequests": [],
+        },
+    )
 
 
 @pytest.fixture

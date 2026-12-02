@@ -33,7 +33,7 @@ async def test_setup_and_unload(
     mock_server(aioclient_mock)
     await _setup(hass, config_entry)
     assert config_entry.state is ConfigEntryState.LOADED
-    coordinator = config_entry.runtime_data
+    coordinator = config_entry.runtime_data.session
     assert coordinator.supports("/compat/v2/shoppingLists/getShoppingLists")
     assert not coordinator.supports("/compat/v2/mealPlans/getMealPlans")
 
@@ -91,10 +91,10 @@ async def test_token_never_logged(
     caplog.set_level(logging.DEBUG)
     mock_server(aioclient_mock)
     await _setup(hass, config_entry)
-    await config_entry.runtime_data.async_refresh()
+    await config_entry.runtime_data.session.async_refresh()
     aioclient_mock.clear_requests()
     aioclient_mock.get(f"{API}/compat/v2/users/validateSession", status=401)
-    await config_entry.runtime_data.async_refresh()
+    await config_entry.runtime_data.session.async_refresh()
     await hass.async_block_till_done()
     assert TOKEN not in caplog.text
 
@@ -111,6 +111,9 @@ async def test_diagnostics_are_redacted(
         assert secret not in text
     assert diagnostics["hosted"] is False
     assert "/compat/v2/users/login" in diagnostics["api_paths"]
+    assert diagnostics["recipe_book"] == {"recipes": 3, "labels": 3, "friends": 1, "friend_pick_lists": 0}
+    for personal in ("Lentil soup", "Sam", "Baking"):
+        assert personal not in text
 
 
 async def test_card_is_served(hass: HomeAssistant, hass_client) -> None:

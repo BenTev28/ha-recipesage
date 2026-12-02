@@ -1,13 +1,17 @@
-"""Per-account data coordinator.
+"""Per-account data coordinators.
 
-Phase 1 only keeps the session alive and records which API features the
-server offers. Recipes, shopping lists and meal plans are added in later phases.
+- `RecipeSageCoordinator` keeps the session alive and records which API
+  features the server offers.
+- `RecipeBookCoordinator` holds the account's recipes, labels and friends
+  (read-only; phase 2).
 """
 
 from __future__ import annotations
 
-from dataclasses import dataclass
+from collections.abc import Awaitable, Callable
+from dataclasses import dataclass, field
 import logging
+import time
 
 from homeassistant.config_entries import ConfigEntry
 from homeassistant.core import HomeAssistant
@@ -15,47 +19,117 @@ from homeassistant.exceptions import ConfigEntryAuthFailed
 from homeassistant.helpers.update_coordinator import DataUpdateCoordinator, UpdateFailed
 
 from .api import AuthFailed, RateLimited, RecipeSageClient, RecipeSageError
-from .const import DOMAIN, SESSION_CHECK_INTERVAL
+from .const import (
+    CONF_FRIEND_LISTS,
+    DOMAIN,
+    FRIEND_RECIPES_TTL,
+    RECIPE_REFRESH_INTERVAL,
+    SESSION_CHECK_INTERVAL,
+)
+from .models import Friend, RecipeSummary
 
 _LOGGER = logging.getLogger(__name__)
 
-type RecipeSageConfigEntry = ConfigEntry[RecipeSageCoordinator]
+
+@dataclass(slots=True)
+class RecipeSageRuntime:
+    """Everything one config entry holds while loaded."""
+
+    client: RecipeSageClient
+    session: RecipeSageCoordinator
+    recipes: RecipeBookCoordinator
+
+
+type RecipeSageConfigEntry = ConfigEntry[RecipeSageRuntime]
+
+
+async def _call[T](fetch: Callable[[], Awaitable[T]]) -> T:
+    """Run an API call, turning client errors into what coordinators expect."""
+    try:
+        return await fetch()
+    except AuthFailed as err:
+        raise ConfigEntryAuthFailed("The RecipeSage session has ended; sign in again") from err
+    except RateLimited as err:
+        raise UpdateFailed("RecipeSage is rate limiting requests", retry_after=err.retry_after) from err
+    except RecipeSageError as err:
+        raise UpdateFailed(f"Could not reach RecipeSage: {err}") from err
 
 
 @dataclass(frozen=True, slots=True)
-class RecipeSageData:
-    """What the coordinator knows about the account and server."""
+class SessionData:
+    """What the session coordinator knows about the server."""
 
     api_paths: frozenset[str]
 
 
-class RecipeSageCoordinator(DataUpdateCoordinator[RecipeSageData]):
-    """Keeps one account's session alive and holds its data."""
+class RecipeSageCoordinator(DataUpdateCoordinator[SessionData]):
+    """Keeps one account's session alive."""
 
     config_entry: RecipeSageConfigEntry
 
     def __init__(self, hass: HomeAssistant, entry: RecipeSageConfigEntry, client: RecipeSageClient) -> None:
         super().__init__(
-            hass,
-            _LOGGER,
-            config_entry=entry,
-            name=DOMAIN,
-            update_interval=SESSION_CHECK_INTERVAL,
+            hass, _LOGGER, config_entry=entry, name=f"{DOMAIN} session", update_interval=SESSION_CHECK_INTERVAL
         )
         self.client = client
 
-    async def _async_update_data(self) -> RecipeSageData:
-        try:
-            await self.client.validate_session()
-            api_paths = self.data.api_paths if self.data else await self.client.get_api_paths()
-        except AuthFailed as err:
-            raise ConfigEntryAuthFailed("The RecipeSage session has ended; sign in again") from err
-        except RateLimited as err:
-            raise UpdateFailed("RecipeSage is rate limiting requests", retry_after=err.retry_after) from err
-        except RecipeSageError as err:
-            raise UpdateFailed(f"Could not reach RecipeSage: {err}") from err
-        return RecipeSageData(api_paths=api_paths)
+    async def _async_update_data(self) -> SessionData:
+        await _call(self.client.validate_session)
+        api_paths = self.data.api_paths if self.data else await _call(self.client.get_api_paths)
+        return SessionData(api_paths=api_paths)
 
     def supports(self, path: str) -> bool:
         """Whether the server's API has this `/compat/v2` route (docs/decisions/0002)."""
         return self.data is not None and path in self.data.api_paths
+
+
+@dataclass(frozen=True, slots=True)
+class RecipeBook:
+    """The account's recipe book."""
+
+    recipes: list[RecipeSummary]
+    labels: list[str]
+    friends: list[Friend]
+    friend_recipes: dict[str, list[RecipeSummary]] = field(default_factory=dict)
+
+    def recipes_with_label(self, label: str) -> list[RecipeSummary]:
+        return [recipe for recipe in self.recipes if label in recipe.labels]
+
+    def friend(self, friend_id: str) -> Friend | None:
+        return next((friend for friend in self.friends if friend.id == friend_id), None)
+
+
+class RecipeBookCoordinator(DataUpdateCoordinator[RecipeBook]):
+    """Recipes, labels and friends for one account. Read-only."""
+
+    config_entry: RecipeSageConfigEntry
+
+    def __init__(self, hass: HomeAssistant, entry: RecipeSageConfigEntry, client: RecipeSageClient) -> None:
+        super().__init__(
+            hass, _LOGGER, config_entry=entry, name=f"{DOMAIN} recipes", update_interval=RECIPE_REFRESH_INTERVAL
+        )
+        self.client = client
+        # Friend recipes fetched on demand for the card: friend id -> (fetched at, recipes).
+        self._friend_cache: dict[str, tuple[float, list[RecipeSummary]]] = {}
+
+    async def _async_update_data(self) -> RecipeBook:
+        recipes = await _call(self.client.get_recipes)
+        labels = await _call(self.client.get_labels)
+        friends = await _call(self.client.get_friends)
+        friend_ids = {friend.id for friend in friends}
+        # Friends chosen in options get their own pick list, so keep their recipes current.
+        friend_recipes: dict[str, list[RecipeSummary]] = {}
+        for friend_id in self.config_entry.options.get(CONF_FRIEND_LISTS, []):
+            if friend_id in friend_ids:
+                friend_recipes[friend_id] = await _call(lambda f=friend_id: self.client.get_recipes(user_ids=[f]))
+                self._friend_cache[friend_id] = (time.monotonic(), friend_recipes[friend_id])
+        return RecipeBook(recipes=recipes, labels=labels, friends=friends, friend_recipes=friend_recipes)
+
+    async def async_get_friend_recipes(self, friend_id: str) -> list[RecipeSummary]:
+        """A friend's recipes, as far as their sharing settings allow. Cached briefly."""
+        cached = self._friend_cache.get(friend_id)
+        if cached and time.monotonic() - cached[0] < FRIEND_RECIPES_TTL.total_seconds():
+            return cached[1]
+        recipes = await self.client.get_recipes(user_ids=[friend_id])
+        self._friend_cache[friend_id] = (time.monotonic(), recipes)
+        return recipes

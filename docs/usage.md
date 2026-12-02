@@ -1,6 +1,6 @@
 # Using the RecipeSage integration
 
-> **Beta.** So far the integration connects your RecipeSage account and adds an empty card. Recipes, shopping lists and meal plans arrive in later releases (see [ARCHITECTURE.md](ARCHITECTURE.md)).
+> **Beta.** The integration connects your RecipeSage account and shows your recipe book (read-only). Shopping lists and meal plans arrive in later releases (see [ARCHITECTURE.md](ARCHITECTURE.md)).
 
 ## Install
 
@@ -33,16 +33,65 @@ Add the integration again for each RecipeSage account you want to connect, for e
 
 RecipeSage's API only accepts email and password sign-in. If your account was created with Google or Apple, set a password in RecipeSage first.
 
+## Recipe pick lists
+
+Each account gets a **Recipes** pick list (a `select` entity), with all its recipes in the main folder by title. Use it on dashboards, or in automations and scripts ("what's for dinner").
+
+- To add more pick lists, go to **Settings → Devices & services → RecipeSage → Configure** and choose:
+  - **Labels:** one pick list per label, holding the recipes with that label;
+  - **Friends:** one pick list per RecipeSage friend, holding the recipes they share with you. RecipeSage only shows what each friend's sharing settings allow.
+- Choosing a recipe in a pick list only changes it in Home Assistant; nothing is written to RecipeSage. The chosen recipe's ID is in the entity's `recipe_id` attribute.
+- Recipes with the same title appear as "Bread", "Bread (2)" and so on.
+- Lists are refreshed every hour, and when the integration reloads.
+- A pick list offers at most 1,000 recipes (the first 1,000 by title), and logs a warning if it had to cut the list short. Use label pick lists for very large collections.
+
+## Services
+
+Both services are read-only and return data to the caller (`response_variable` in scripts and automations). If more than one RecipeSage account is set up, pass `config_entry_id` to choose one.
+
+### `recipesage.get_recipe`
+
+Returns one recipe. Pass either `recipe_id`, or a pick list as `entity_id` to get the recipe chosen in it.
+
+```yaml
+action: recipesage.get_recipe
+data:
+  entity_id: select.my_account_recipes
+response_variable: recipe
+```
+
+The response has `title`, `description`, `servings`, `active_time`, `total_time`, `ingredients` and `instructions` (each a list of lines), `notes`, `labels`, `owner_name`, `rating`, `source` and `source_url`. A line like `[Sauce]` in ingredients or instructions is a section header, as in RecipeSage.
+
+### `recipesage.search_recipes`
+
+Uses RecipeSage's own search, which looks at titles, ingredients, directions and more. Pass `query`, and optionally `label` or `friend` (a friend's name or ID, to search what they share with you). It returns `recipes`: a list of `id`, `title`, `labels`, `owner_name` and `rating`.
+
+### About recipe IDs
+
+RecipeSage lets anyone who has a recipe's ID read that recipe. The integration shows IDs in pick list attributes and service responses, inside Home Assistant only. Don't post them anywhere public.
+
 ## The card
 
-The integration adds the card to Home Assistant itself, so you don't need to add a dashboard resource.
+The integration adds the card to Home Assistant itself, so you don't need to add a dashboard resource. In a dashboard, choose **Add card → By card → RecipeSage**.
 
-- In a dashboard, choose **Add card → RecipeSage**. For YAML:
-  ```yaml
-  type: custom:recipesage-card
-  title: Kitchen  # optional
-  ```
-- For now the card lists the connected accounts and whether each is working.
+Each card shows one **view**, chosen in the card editor. Add one card per view to put views side by side.
+
+| View | Shows | Settings |
+|---|---|---|
+| Connected accounts (default) | Each account and whether it's working | Title |
+| Recipes | Your recipes, or a friend's shared ones. Filter by label, search titles, and open a recipe to read its ingredients and directions. | Title, account, a label to start filtered to |
+
+In YAML:
+
+```yaml
+type: custom:recipesage-card
+view: recipes
+title: Recipes        # optional
+entry_id: <config entry id>  # optional if only one account is set up
+label: Dinner         # optional
+```
+
+The card is read-only: recipes can't be added, edited or deleted from Home Assistant.
 
 ## Troubleshooting
 

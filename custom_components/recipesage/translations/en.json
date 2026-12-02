@@ -36,5 +36,102 @@
       "reauth_successful": "Signed in again.",
       "wrong_account": "That password signed in to a different account. Sign in as the same account that was set up."
     }
+  },
+  "options": {
+    "step": {
+      "init": {
+        "title": "Recipe pick lists",
+        "description": "Every account gets a pick list of all its recipes. Choose labels and friends that should get a pick list of their own. Friends' lists show only what each friend shares with you.",
+        "data": {
+          "label_lists": "Labels",
+          "friend_lists": "Friends"
+        },
+        "data_description": {
+          "label_lists": "One pick list per label, with the recipes that have that label.",
+          "friend_lists": "One pick list per friend, with the recipes they share with you."
+        }
+      }
+    },
+    "abort": {
+      "not_loaded": "The account isn't connected right now. Fix the connection, then try again."
+    }
+  },
+  "entity": {
+    "select": {
+      "recipes": {
+        "name": "Recipes"
+      },
+      "label_recipes": {
+        "name": "Recipes: {label}"
+      },
+      "friend_recipes": {
+        "name": "{friend}'s recipes"
+      }
+    }
+  },
+  "services": {
+    "get_recipe": {
+      "name": "Get recipe",
+      "description": "Returns a recipe's ingredients, directions and details. Read-only.",
+      "fields": {
+        "recipe_id": {
+          "name": "Recipe ID",
+          "description": "The RecipeSage recipe ID. Use this or a pick list."
+        },
+        "entity_id": {
+          "name": "Pick list",
+          "description": "A RecipeSage pick list; returns the recipe currently chosen in it."
+        },
+        "config_entry_id": {
+          "name": "Account",
+          "description": "Which RecipeSage account to ask. Needed with a recipe ID when more than one account is set up."
+        }
+      }
+    },
+    "search_recipes": {
+      "name": "Search recipes",
+      "description": "Searches recipes with RecipeSage's own search (titles, ingredients, directions and more). Read-only.",
+      "fields": {
+        "query": {
+          "name": "Search for",
+          "description": "Words to search for."
+        },
+        "label": {
+          "name": "Label",
+          "description": "Only recipes with this label."
+        },
+        "friend": {
+          "name": "Friend",
+          "description": "Search a friend's shared recipes instead of your own: their name or ID."
+        },
+        "config_entry_id": {
+          "name": "Account",
+          "description": "Which RecipeSage account to search. Needed when more than one account is set up."
+        }
+      }
+    }
+  },
+  "exceptions": {
+    "choose_account": {
+      "message": "More than one RecipeSage account is set up (or none is loaded). Choose an account."
+    },
+    "unknown_account": {
+      "message": "That isn't a RecipeSage account."
+    },
+    "account_not_loaded": {
+      "message": "That RecipeSage account isn't connected right now."
+    },
+    "unknown_friend": {
+      "message": "No friend called \"{friend}\" on this account."
+    },
+    "not_a_pick_list": {
+      "message": "That entity isn't a RecipeSage pick list."
+    },
+    "nothing_selected": {
+      "message": "Nothing is chosen in that pick list."
+    },
+    "request_failed": {
+      "message": "RecipeSage request failed: {error}"
+    }
   }
 }

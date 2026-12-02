@@ -6,7 +6,7 @@ from datetime import timedelta
 from typing import Final
 
 DOMAIN: Final = "recipesage"
-VERSION: Final = "0.4.0b1"  # must equal manifest.json "version" (tests/test_version.py)
+VERSION: Final = "0.4.0b2"  # must equal manifest.json "version" (tests/test_version.py)
 
 CONF_USER_ID: Final = "user_id"
 

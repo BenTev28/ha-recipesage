@@ -152,7 +152,9 @@ Before changing an item, the integration reads it again. If it changed since you
 
 ## The card
 
-The integration adds the card to Home Assistant itself, so you don't need to add a dashboard resource. In a dashboard, choose **Add card → By card → RecipeSage**.
+The integration adds the card to your dashboards itself: it appears in **Settings → Dashboards → ⋮ → Resources** as `/recipesage/recipesage-card.js`. It keeps that entry's version up to date and removes it when you remove the last RecipeSage account. In a dashboard, choose **Add card → By card → RecipeSage**.
+
+If your dashboard resources are managed in YAML (`lovelace: resource_mode: yaml`), the integration can't add the entry. Add it yourself as a JavaScript module with the URL `/recipesage/recipesage-card.js`. Add a `?v=<version>` to the URL after upgrades, so browsers fetch the new card.
 
 Each card shows one **view**, chosen in the card editor. Add one card per view to put views side by side.
 
@@ -176,7 +178,7 @@ Recipes are read-only: they can't be added, edited or deleted from Home Assistan
 
 ## Troubleshooting
 
-- **The card isn't in the card picker, or a dashboard says "Custom element doesn't exist: recipesage-card":** your browser is still using a copy of Home Assistant's page from before the integration was added. Reload the page with **Ctrl+Shift+R** (Cmd+Shift+R on a Mac). If that doesn't help, clear the site data for your Home Assistant address in the browser's settings, or restart the companion app.
+- **The card isn't in the card picker, or a dashboard says "Custom element doesn't exist: recipesage-card":** reload the page. Check that **Settings → Dashboards → ⋮ → Resources** lists `/recipesage/recipesage-card.js`; if your resources are in YAML, add it as described in [The card](#the-card).
 - **"No RecipeSage API was found at this address":** check the address opens RecipeSage in a browser. For self-hosted instances behind a reverse proxy, make sure `/api` is passed through.
 - **Diagnostics:** **Settings → Devices & services → RecipeSage → ⋮ → Download diagnostics.** The download leaves out the token, email, address and account ID.
 - **Debug logs:** these never contain the session token or your password.

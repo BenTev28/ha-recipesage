@@ -24,3 +24,15 @@ The requirements put recipes, shopping lists and meal plans on dashboards. Built
 - PRs that touch the card must include the rebuilt bundle.
 - The `frontend` job only blocks merges once it's added to `main`'s required checks, which a maintainer does in the repo settings.
 - Dependabot needs an `npm` entry for `frontend/`.
+
+## Update (phase 4, 2026-12-02): dashboard resource instead of the start page
+
+`add_extra_js_url` puts the card in HA's start page. Browsers' service workers cache that page, so after installing or upgrading, the card stayed missing or stale until the cache cleared. Testing found this every time the version changed.
+
+The integration now registers the card as a **dashboard resource** (`/recipesage/recipesage-card.js?v=<version>`, type module):
+- It adds the resource on startup, updates its version, removes duplicates, and leaves other resources alone.
+- It removes the resource when the last RecipeSage account is removed.
+- Dashboards fetch resources each time they load, so upgrades take effect on the next reload.
+- Dashboards with YAML-managed resources can't be written to. For those, the start-page method is still the fallback, and `docs/usage.md` explains adding the resource by hand.
+
+This is a change to the user's dashboard configuration that the integration makes on its own. It's limited to that one entry, which the integration owns and cleans up.

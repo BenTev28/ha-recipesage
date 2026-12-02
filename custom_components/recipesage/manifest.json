@@ -2,7 +2,8 @@
   "domain": "recipesage",
   "name": "RecipeSage",
   "after_dependencies": [
-    "frontend"
+    "frontend",
+    "lovelace"
   ],
   "codeowners": [
     "@BenTev28"
@@ -17,5 +18,5 @@
   "iot_class": "local_push",
   "issue_tracker": "https://github.com/BenTev28/ha-recipesage/issues",
   "requirements": [],
-  "version": "0.4.0b1"
+  "version": "0.4.0b2"
 }

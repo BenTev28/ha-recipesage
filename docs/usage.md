@@ -14,7 +14,7 @@ To install by hand, copy `custom_components/recipesage` into your Home Assistant
 2. Enter:
    - **RecipeSage address:** the address you open RecipeSage at.
      - Self-hosted: your instance's address, such as `https://recipes.example.com`. The integration finds the API under `/api` itself.
-     - Hosted service: `https://api.recipesage.com`.
+     - Hosted service: `recipesage.com` (or `https://api.recipesage.com`).
    - **Email** and **password** for the RecipeSage account.
    - **Verify SSL certificate:** leave this on unless your instance uses a self-signed certificate.
 3. The entry is named after the account's RecipeSage profile name. You can rename it.
@@ -174,7 +174,22 @@ Every change made through Home Assistant is recorded: who made it, when, and the
 
 ## Change events
 
-When a shopping list or meal plan changes, the integration fires `recipesage_shopping_list_changed` or `recipesage_meal_plan_changed`. Use these as automation triggers. The event data has:
+Each shopping list and meal plan has an **event entity**, such as `event.my_account_groceries_changes`. It fires on every change to that list or plan, with one of two event types:
+
+- **Changed in Home Assistant** (`changed_in_home_assistant`)
+- **Changed elsewhere** (`changed_elsewhere`), in RecipeSage's own apps
+
+This is the easiest way to start an automation from the UI: choose the entity as the trigger, then the event type. Its attributes say what happened: `action`, `journal_id`, and the titles of the `added`, `removed` and `changed` items (up to 20 each).
+
+```yaml
+triggers:
+  - trigger: state
+    entity_id: event.my_account_groceries_changes
+    attribute: event_type
+    to: changed_elsewhere
+```
+
+For every detail of a change, use the bus events instead: `recipesage_shopping_list_changed` and `recipesage_meal_plan_changed`. Their data has:
 
 | Field | Meaning |
 |---|---|
@@ -227,6 +242,6 @@ Recipes are read-only: they can't be added, edited or deleted from Home Assistan
 ## Troubleshooting
 
 - **The card isn't in the card picker, or a dashboard says "Custom element doesn't exist: recipesage-card":** reload the page. Check that **Settings → Dashboards → ⋮ → Resources** lists `/recipesage/recipesage-card.js`; if your resources are in YAML, add it as described in [The card](#the-card).
-- **"No RecipeSage API was found at this address":** check the address opens RecipeSage in a browser. For self-hosted instances behind a reverse proxy, make sure `/api` is passed through.
+- **"No RecipeSage API was found at this address":** check the address opens RecipeSage in a browser. For self-hosted instances behind a reverse proxy, make sure `/api` is passed through. The integration follows redirects, but not from `https://` to `http://`; if your proxy does that, enter the `http://` address yourself.
 - **Diagnostics:** **Settings → Devices & services → RecipeSage → ⋮ → Download diagnostics.** The download leaves out the token, email, address and account ID.
 - **Debug logs:** these never contain the session token or your password.

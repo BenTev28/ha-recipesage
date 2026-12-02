@@ -10,7 +10,7 @@ import logging
 from typing import Any
 
 import aiohttp
-from homeassistant.core import Context, HomeAssistant
+from homeassistant.core import Context, HomeAssistant, callback
 from homeassistant.exceptions import ServiceValidationError
 from homeassistant.helpers.dispatcher import async_dispatcher_connect
 import pytest
@@ -513,8 +513,9 @@ async def test_realtime_dispatch_and_echoes(hass: HomeAssistant) -> None:
     listener = RealtimeListener(hass, "e1", lambda: None, echoes)  # type: ignore[arg-type]
     shopping: list[tuple[str, bool]] = []
     meals: list[tuple[str, bool]] = []
-    async_dispatcher_connect(hass, SIGNAL_SHOPPING_LIST_UPDATED.format("e1"), lambda *a: shopping.append(a))
-    async_dispatcher_connect(hass, SIGNAL_MEAL_PLAN_UPDATED.format("e1"), lambda *a: meals.append(a))
+    # Callbacks run in order on the event loop (plain lambdas would run as executor jobs, in any order).
+    async_dispatcher_connect(hass, SIGNAL_SHOPPING_LIST_UPDATED.format("e1"), callback(lambda *a: shopping.append(a)))
+    async_dispatcher_connect(hass, SIGNAL_MEAL_PLAN_UPDATED.format("e1"), callback(lambda *a: meals.append(a)))
 
     listener.handle(
         json.dumps({"type": "shoppinglist:updated", "data": {"shoppingListId": LIST_ID, "reference": "mine"}})

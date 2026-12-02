@@ -153,6 +153,26 @@ class FakeLists:
                 self.meals.pop(item_id, None)
             return ok(method, url)
 
+        async def shopping_lists(method, url, data):
+            return ok(
+                method,
+                url,
+                [
+                    {
+                        "id": LIST_ID,
+                        "userId": "u",
+                        "user": {"id": "u", "name": "Owner", "handle": None},
+                        "collaboratorUsers": [],
+                        "title": "Groceries",
+                        "categoryOrder": None,
+                        "createdAt": "2026-12-01T00:00:00.000Z",
+                        "updatedAt": "2026-12-01T00:00:00.000Z",
+                        "_count": {"items": len(self.shopping)},
+                    }
+                ],
+            )
+
+        aioclient_mock.get(f"{SHOP}/getShoppingLists", side_effect=shopping_lists)
         aioclient_mock.get(f"{SHOP}/getShoppingListItems", side_effect=shopping_items)
         aioclient_mock.post(f"{SHOP}/createShoppingListItems", side_effect=create_shopping)
         aioclient_mock.post(f"{SHOP}/updateShoppingListItems", side_effect=update_shopping)
@@ -166,7 +186,7 @@ class FakeLists:
 @pytest.fixture
 def fake(aioclient_mock: AiohttpClientMocker) -> FakeLists:
     fake = FakeLists()
-    mock_server(aioclient_mock)
+    mock_server(aioclient_mock, shopping=False)
     fake.install(aioclient_mock)
     return fake
 
@@ -205,10 +225,10 @@ def journal(entry: MockConfigEntry):
 
 
 async def test_admin_may_write_by_default(hass: HomeAssistant, loaded, fake: FakeLists, hass_admin_user) -> None:
-    ids = await gateway(loaded).async_add(
+    result = await gateway(loaded).async_add(
         KIND_SHOPPING_LIST, LIST_ID, [{"title": "Milk"}], Context(user_id=hass_admin_user.id)
     )
-    assert [fake.shopping[i]["title"] for i in ids] == ["Milk"]
+    assert [fake.shopping[i]["title"] for i in result["created_ids"]] == ["Milk"]
 
 
 async def test_non_admin_denied_by_default(hass: HomeAssistant, loaded, fake: FakeLists, hass_read_only_user) -> None:
@@ -257,7 +277,8 @@ async def test_automations(hass: HomeAssistant, fake: FakeLists, config_entry: M
 async def test_add_journals_and_fires_event(hass: HomeAssistant, loaded, fake: FakeLists, hass_admin_user) -> None:
     events = async_capture_events(hass, EVENT_SHOPPING_LIST_CHANGED)
     ctx = Context(user_id=hass_admin_user.id)
-    ids = await gateway(loaded).async_add(KIND_SHOPPING_LIST, LIST_ID, [{"title": "Milk", "category": "Dairy"}], ctx)
+    result = await gateway(loaded).async_add(KIND_SHOPPING_LIST, LIST_ID, [{"title": "Milk", "category": "Dairy"}], ctx)
+    ids = result["created_ids"]
     await hass.async_block_till_done()
 
     name, body = fake.writes[0]
@@ -267,6 +288,8 @@ async def test_add_journals_and_fires_event(hass: HomeAssistant, loaded, fake: F
 
     entry = journal(loaded).entries(1)[0]
     assert entry["result"] == RESULT_DONE and entry["action"] == "add"
+    assert entry["id"] == result["journal_id"]
+    assert entry["user_name"] == hass_admin_user.name
     assert list(entry["after"]) == ids
 
     assert len(events) == 1

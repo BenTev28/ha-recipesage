@@ -93,6 +93,12 @@ describe("helpers", () => {
 
   it("only asks for account and label in the recipes view", () => {
     expect(editorSchema({ type: "x" }).map((s) => s.name)).toEqual(["title", "view"]);
+    expect(editorSchema({ type: "x", view: "shopping_list" }).map((s) => s.name)).toEqual([
+      "title",
+      "view",
+      "list",
+      "show_checked",
+    ]);
     expect(editorSchema({ type: "x", view: "recipes" }).map((s) => s.name)).toEqual(["title", "view", "entry_id", "label"]);
   });
 });

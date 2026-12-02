@@ -62,3 +62,67 @@ get_audit_log:
       selector:
         config_entry:
           integration: recipesage
+
+add_shopping_items:
+  target:
+    entity:
+      integration: recipesage
+      domain: todo
+  fields:
+    items:
+      required: true
+      example: '["Milk", {"title": "Basil", "category": "Produce"}]'
+      selector:
+        object:
+
+update_shopping_item:
+  target:
+    entity:
+      integration: recipesage
+      domain: todo
+  fields:
+    item:
+      required: true
+      example: "Milk"
+      selector:
+        text:
+    title:
+      selector:
+        text:
+    completed:
+      selector:
+        boolean:
+    category:
+      selector:
+        text:
+
+check_shopping_items:
+  target:
+    entity:
+      integration: recipesage
+      domain: todo
+  fields:
+    items:
+      required: true
+      example: '["Milk", "Eggs"]'
+      selector:
+        object:
+    checked:
+      default: true
+      selector:
+        boolean:
+
+delete_shopping_items:
+  target:
+    entity:
+      integration: recipesage
+      domain: todo
+  fields:
+    items:
+      example: '["Milk"]'
+      selector:
+        object:
+    checked:
+      default: false
+      selector:
+        boolean:

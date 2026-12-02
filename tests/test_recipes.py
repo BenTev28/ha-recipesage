@@ -39,6 +39,7 @@ READ_ONLY_ROUTES = {
     "/api/compat/v2/recipes/getRecipe",
     "/api/compat/v2/recipes/searchRecipes",
     "/api/compat/v2/labels/getLabels",
+    "/api/compat/v2/shoppingLists/getShoppingLists",
 }
 
 

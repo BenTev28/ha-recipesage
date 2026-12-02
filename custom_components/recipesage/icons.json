@@ -24,6 +24,18 @@
     },
     "get_audit_log": {
       "service": "mdi:history"
+    },
+    "add_shopping_items": {
+      "service": "mdi:cart-plus"
+    },
+    "update_shopping_item": {
+      "service": "mdi:cart-outline"
+    },
+    "check_shopping_items": {
+      "service": "mdi:cart-check"
+    },
+    "delete_shopping_items": {
+      "service": "mdi:cart-remove"
     }
   }
 }

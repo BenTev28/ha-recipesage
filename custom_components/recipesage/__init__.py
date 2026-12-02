@@ -3,10 +3,8 @@
 from __future__ import annotations
 
 import logging
-from pathlib import Path
 
 import aiohttp
-from homeassistant.components.http import StaticPathConfig
 from homeassistant.const import CONF_TOKEN, CONF_URL, CONF_VERIFY_SSL, Platform
 from homeassistant.core import HomeAssistant
 from homeassistant.helpers import config_validation as cv
@@ -15,38 +13,32 @@ from homeassistant.helpers.typing import ConfigType
 
 from .api import RecipeSageClient, RecipeSageError, websocket_url
 from .audit import AuditJournal
+from .card import async_remove_card, async_setup_card
 from .const import (
-    CARD_FILENAME,
-    CARD_URL,
     CONF_AUDIT_MAX_ENTRIES,
     CONF_AUDIT_RETENTION_DAYS,
     DEFAULT_AUDIT_MAX_ENTRIES,
     DEFAULT_AUDIT_RETENTION_DAYS,
     DOMAIN,
-    VERSION,
+    KIND_SHOPPING_LIST,
 )
 from .coordinator import RecipeBookCoordinator, RecipeSageConfigEntry, RecipeSageCoordinator, RecipeSageRuntime
 from .gateway import EchoTracker, WriteGateway
 from .realtime import RealtimeListener
 from .services import async_register_services
+from .shopping import ShoppingListCoordinator
 from .websocket_api import async_register_websocket_commands
 
 _LOGGER = logging.getLogger(__name__)
 
 CONFIG_SCHEMA = cv.config_entry_only_config_schema(DOMAIN)
-PLATFORMS = [Platform.SELECT]
+SHOPPING_LISTS_PATH = "/compat/v2/shoppingLists/getShoppingLists"
+PLATFORMS = [Platform.SELECT, Platform.TODO]
 
 
 async def async_setup(hass: HomeAssistant, config: ConfigType) -> bool:
-    """Serve the Lovelace card and register the card's websocket commands."""
-    await hass.http.async_register_static_paths(
-        [StaticPathConfig(CARD_URL, str(Path(__file__).parent / "www" / CARD_FILENAME), cache_headers=True)]
-    )
-    if "frontend" in hass.config.components:
-        from homeassistant.components.frontend import add_extra_js_url
-
-        # The version in the URL makes browsers fetch the new card after an upgrade.
-        add_extra_js_url(hass, f"{CARD_URL}?v={VERSION}")
+    """Serve the Lovelace card and register the card's websocket commands and the services."""
+    await async_setup_card(hass)
     async_register_websocket_commands(hass)
     async_register_services(hass)
     return True
@@ -87,15 +79,25 @@ async def async_setup_entry(hass: HomeAssistant, entry: RecipeSageConfigEntry) -
         echoes,
         on_auth_error=lambda: hass.async_create_task(session.async_request_refresh()),
     )
+    gateway = WriteGateway(hass, entry, client, journal, echoes)
     entry.runtime_data = RecipeSageRuntime(
         client=client,
         session=session,
         recipes=recipes,
         journal=journal,
         echoes=echoes,
-        gateway=WriteGateway(hass, entry, client, journal, echoes),
+        gateway=gateway,
         realtime=realtime,
+        shopping=None,
     )
+    if session.supports(SHOPPING_LISTS_PATH):
+        shopping = ShoppingListCoordinator(hass, entry, client)
+        await shopping.async_setup()
+        await shopping.async_config_entry_first_refresh()
+        gateway.register_sync(KIND_SHOPPING_LIST, shopping)
+        entry.runtime_data.shopping = shopping
+    else:
+        _LOGGER.warning("This RecipeSage server has no shopping list API; shopping lists are turned off")
     realtime.start()
     entry.async_on_unload(realtime.stop)
     entry.async_on_unload(entry.add_update_listener(_async_options_updated))
@@ -119,5 +121,9 @@ async def async_remove_entry(hass: HomeAssistant, entry: RecipeSageConfigEntry) 
         await _client(hass, entry).logout()
     except RecipeSageError as err:
         _LOGGER.debug("Could not end the RecipeSage session on removal: %s", err)
-    # The audit journal belongs to this account; remove it with the account.
+    # The audit journal and HA-only list order belong to this account; remove them with it.
     await _journal(hass, entry).async_remove()
+    await ShoppingListCoordinator(hass, entry, _client(hass, entry)).async_remove_store()
+    if not [e for e in hass.config_entries.async_entries(DOMAIN) if e.entry_id != entry.entry_id]:
+        # The last account is gone: dashboards no longer need the card.
+        await async_remove_card(hass)

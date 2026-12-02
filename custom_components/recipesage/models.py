@@ -1,4 +1,4 @@
-"""Typed views of RecipeSage API responses (read-only recipe book, phase 2)."""
+"""Typed views of RecipeSage API responses."""
 
 from __future__ import annotations
 
@@ -233,9 +233,11 @@ class MealPlanItem:
     notes: str
     created_by: str | None
     updated_at: str
+    recipe_title: str | None = None  # the linked recipe's title, for display only
 
     @classmethod
     def from_api(cls, raw: dict[str, Any]) -> MealPlanItem:
+        recipe = raw.get("recipe")
         return cls(
             id=raw["id"],
             title=raw["title"],
@@ -245,6 +247,7 @@ class MealPlanItem:
             notes=raw.get("notes") or "",
             created_by=_creator(raw),
             updated_at=raw["updatedAt"],
+            recipe_title=(_text(recipe.get("title")) or None) if isinstance(recipe, dict) else None,
         )
 
     def fields(self) -> dict[str, Any]:

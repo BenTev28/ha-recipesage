@@ -14,7 +14,7 @@ from pytest_homeassistant_custom_component.test_util.aiohttp import AiohttpClien
 from custom_components.recipesage.const import (
     DOMAIN,
     EVENT_SHOPPING_LIST_CHANGED,
-    SHOPPING_POLL_DISCONNECTED,
+    POLL_DISCONNECTED,
     SIGNAL_SHOPPING_LIST_UPDATED,
 )
 from custom_components.recipesage.gateway import Conflict
@@ -230,7 +230,7 @@ async def test_polling_finds_external_changes(hass: HomeAssistant, loaded, fake:
     milk = ids(fake)["Milk"]
     fake.shopping[milk]["completed"] = True
     fake.stamp(fake.shopping[milk])
-    async_fire_time_changed(hass, dt_util.utcnow() + SHOPPING_POLL_DISCONNECTED)
+    async_fire_time_changed(hass, dt_util.utcnow() + POLL_DISCONNECTED)
     await hass.async_block_till_done()
     assert events[0].data["changed"][0]["after"]["completed"] is True
     assert hass.states.get(ENTITY).state == "1"
@@ -271,7 +271,8 @@ async def test_card_shopping_commands(
     result = next(m for m in messages if m["id"] == 3)
     update = next(m for m in messages if m["id"] == 2)
     assert result["success"] and result["result"]["journal_id"]
-    assert "Eggs" in [i["title"] for i in update["event"]["items"]]
+    eggs = next(i for i in update["event"]["items"] if i["title"] == "Eggs")
+    assert eggs["last_edited_by"] is not None  # the push already knows who made the change
 
     milk = next(i for i in first if i["title"] == "Milk")
     await ws.send_json(

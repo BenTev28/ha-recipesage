@@ -12,6 +12,7 @@ from homeassistant.core import HomeAssistant
 from .api import HOSTED_API_HOST
 from .const import CONF_FRIEND_LISTS, CONF_LABEL_LISTS, CONF_USER_ID
 from .coordinator import RecipeSageConfigEntry
+from .lists import ItemListCoordinator
 
 TO_REDACT = {CONF_TOKEN, CONF_EMAIL, CONF_URL, CONF_USER_ID, CONF_LABEL_LISTS, CONF_FRIEND_LISTS, "title", "unique_id"}
 
@@ -35,4 +36,18 @@ async def async_get_config_entry_diagnostics(hass: HomeAssistant, entry: RecipeS
         }
         if book
         else None,
+        "shopping_lists": _counts(runtime.shopping),
+        "meal_plans": _counts(runtime.meal_plans),
+        "realtime_connected": runtime.realtime.connected,
+    }
+
+
+def _counts(coordinator: ItemListCoordinator | None) -> dict[str, Any] | None:
+    """How many lists (or plans) and items; never their names."""
+    if coordinator is None or coordinator.data is None:
+        return None
+    return {
+        "ok": coordinator.last_update_success,
+        "count": len(coordinator.data.containers),
+        "items": sum(len(items) for items in coordinator.data.items.values()),
     }

@@ -51,6 +51,7 @@ class FakeLists:
         self._clock = (f"2026-12-01T00:00:{n:02d}.000Z" for n in itertools.count())
         self.shopping: dict[str, dict[str, Any]] = {}
         self.meals: dict[str, dict[str, Any]] = {}
+        self.meal_options: str | None = None  # the plan's customMealOptions
         self.writes: list[tuple[str, dict[str, Any]]] = []
 
     def stamp(self, item: dict[str, Any]) -> None:
@@ -129,7 +130,27 @@ class FakeLists:
             return ok(method, url)
 
         async def meal_items(method, url, data):
-            return ok(method, url, list(self.meals.values()))
+            start, end = url.query["startDate"], url.query["endDate"]
+            return ok(method, url, [m for m in self.meals.values() if start <= m["scheduledDate"] <= end])
+
+        async def meal_plans(method, url, data):
+            return ok(
+                method,
+                url,
+                [
+                    {
+                        "id": PLAN_ID,
+                        "userId": "u",
+                        "user": {"id": "u", "name": "Owner", "handle": None},
+                        "collaboratorUsers": [],
+                        "title": "Dinners",
+                        "customMealOptions": self.meal_options,
+                        "createdAt": "2026-12-01T00:00:00.000Z",
+                        "updatedAt": "2026-12-01T00:00:00.000Z",
+                        "_count": {"items": len(self.meals)},
+                    }
+                ],
+            )
 
         async def create_meals(method, url, data):
             self.writes.append(("createMealPlanItems", data))
@@ -177,6 +198,7 @@ class FakeLists:
         aioclient_mock.post(f"{SHOP}/createShoppingListItems", side_effect=create_shopping)
         aioclient_mock.post(f"{SHOP}/updateShoppingListItems", side_effect=update_shopping)
         aioclient_mock.post(f"{SHOP}/deleteShoppingListItems", side_effect=delete_shopping)
+        aioclient_mock.get(f"{MEALS}/getMealPlans", side_effect=meal_plans)
         aioclient_mock.get(f"{MEALS}/getMealPlanItemsByDateRange", side_effect=meal_items)
         aioclient_mock.post(f"{MEALS}/createMealPlanItems", side_effect=create_meals)
         aioclient_mock.post(f"{MEALS}/updateMealPlanItems", side_effect=update_meals)

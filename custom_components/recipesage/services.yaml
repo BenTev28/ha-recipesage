@@ -126,3 +126,94 @@ delete_shopping_items:
       default: false
       selector:
         boolean:
+
+add_meal_plan_item:
+  target:
+    entity:
+      integration: recipesage
+      domain: calendar
+  fields:
+    date:
+      required: true
+      selector:
+        date:
+    meal:
+      required: true
+      example: "dinner"
+      selector:
+        text:
+    recipe:
+      example: "Lentil soup"
+      selector:
+        text:
+    title:
+      selector:
+        text:
+    notes:
+      selector:
+        text:
+          multiline: true
+
+update_meal_plan_item:
+  target:
+    entity:
+      integration: recipesage
+      domain: calendar
+  fields:
+    item:
+      required: true
+      example: "Lentil soup"
+      selector:
+        text:
+    item_date:
+      selector:
+        date:
+    date:
+      selector:
+        date:
+    meal:
+      selector:
+        text:
+    title:
+      selector:
+        text:
+    notes:
+      selector:
+        text:
+          multiline: true
+
+delete_meal_plan_items:
+  target:
+    entity:
+      integration: recipesage
+      domain: calendar
+  fields:
+    items:
+      required: true
+      example: '["Lentil soup"]'
+      selector:
+        object:
+    date:
+      selector:
+        date:
+
+reorder_meal_plan_items:
+  target:
+    entity:
+      integration: recipesage
+      domain: calendar
+  fields:
+    date:
+      required: true
+      selector:
+        date:
+    meal:
+      required: true
+      example: "dinner"
+      selector:
+        text:
+    items:
+      required: true
+      example: '["Salad", "Lentil soup"]'
+      selector:
+        object:

@@ -127,6 +127,9 @@ export class RecipeSageShoppingListView extends LitElement {
   }
 
   rename(item: ShoppingItem, title: string): Promise<void> {
+    // Enter saves and closes the box, and closing it fires blur, which would save
+    // a second time with the item's old version (and be refused as a conflict).
+    if (this.editing !== item.id) return Promise.resolve();
     this.editing = undefined;
     title = title.trim();
     if (!title || title === item.title) return Promise.resolve();

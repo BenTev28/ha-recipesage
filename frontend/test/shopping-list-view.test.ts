@@ -100,6 +100,19 @@ describe("shopping list view", () => {
     expect(calls[calls.length - 1]).toMatchObject({ type: "recipesage/shopping/add", entry_id: "e2", title: "Bread" });
   });
 
+  it("renames once, even though Enter is followed by blur", async () => {
+    const { view, calls } = await mount();
+    (view.shadowRoot!.querySelector('li[data-id="1"] button.icon') as HTMLButtonElement).click();
+    await settle();
+    const input = view.shadowRoot!.querySelector("input.rename") as HTMLInputElement;
+    input.value = "Oat milk";
+    input.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter" }));
+    input.dispatchEvent(new Event("blur"));
+    await settle();
+    const renames = calls.filter((c) => c.type === "recipesage/shopping/update" && c.title === "Oat milk");
+    expect(renames.length).toBe(1);
+  });
+
   it("removes checked items in one change", async () => {
     const { view, calls } = await mount();
     (view.shadowRoot!.querySelector(".done-header button") as HTMLButtonElement).click();
